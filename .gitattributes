@@ -1,0 +1,6 @@
+*.ipynb filter=nbstripout
+*.ipynb diff=ipynb
+*.pt binary
+# La imagen se construye en Windows y en Linux (la CI): el Dockerfile va siempre con LF, para que sus líneas
+# que siguen en la siguiente no terminen en un retorno de carro (S19)
+Dockerfile text eol=lf

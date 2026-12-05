@@ -1,0 +1,28 @@
+# Lo que entra en la imagen de contenedor (US-09.3; SR-C-05, RD-10): todo fuera, salvo lo que se nombra. Así no entra
+# por descuido ningún video ni cuadro de terceros (videos/, salidas/, investigacion/), ni .env, ni .git, ni .venv.
+*
+
+# La herramienta, su configuración (idéntica a la del repositorio) y su entorno fijado
+!colibri/
+!config.yaml
+!pyproject.toml
+!uv.lock
+# uv necesita el pyproject.toml de cada miembro del workspace para comprobar el lock; el código del entrenamiento y el del
+# evaluador no entran (A-13, A-17)
+!entrenamiento/pyproject.toml
+!evaluador/pyproject.toml
+
+# La licencia (SR-C-03) y las instrucciones del analista (SR-Q-02)
+!LICENSE
+!README.md
+
+# El registro de modelos: los detectores publicados (RD-10), su ficha con la atribución de ds2 (SR-C-02) y el catálogo
+# cuando exista (US-09.7). Video Depth Anything no se copia del clon: la imagen lo prepara en su commit y con su huella
+!modelos/README.md
+!modelos/catalogo.json
+!modelos/*/best.pt
+!modelos/*/args.yaml
+!modelos/*/results.csv
+
+**/__pycache__
+**/*.pyc

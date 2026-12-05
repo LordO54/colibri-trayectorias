@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+# El evaluador, el juez neutral de la Entrega CI/CD (A-02; A-17, S22). Es un miembro del workspace de uv del
+# repositorio, como el entrenamiento (A-13): comparte el uv.lock, pero declara aquí sus propias dependencias. No es parte
+# de la herramienta: `uv sync` en la raíz no lo instala, la imagen de contenedor no lo lleva (.dockerignore deja entrar
+# solo este archivo, que uv necesita para comprobar el lock) y no importa `colibri` (RD-04). El equipo lo instala con
+# `uv sync --all-packages --all-extras`.
+[project]
+name = "colibri-evaluador"
+version = "0.1.0"
+description = "Evaluador de la entrega: juzga una versión ejecutando su imagen como caja negra con los videos de referencia"
+requires-python = "==3.14.*"       # la misma que la herramienta: el lock es uno (SR-C-06)
+license = "AGPL-3.0-only"          # la del repositorio (SR-C-03); el texto está en ../LICENSE
+# Lo que el código importa, sin versión: las exactas están en el uv.lock de la raíz. Todas estaban ya en el lock (S22)
+dependencies = [
+    "numpy",
+    "pandas",
+    "scipy",                    # la asignación uno a uno del IDF1 de visita
+    "pyyaml",                   # el criterio (IC-6)
+    "jsonschema",               # MIT: valida el criterio (IC-6) y cada evaluación (IC-4) contra su esquema
+    "av",                       # BSD-3-Clause: lee y escribe el video del material del juez (VAL-09)
+    "opencv-python",            # Apache-2.0: dibuja la trayectoria sobre el video
+]
+
+[project.scripts]
+evaluar = "evaluador.cli:main"   # la orden de IC-7
+
+[tool.setuptools.packages.find]
+include = ["evaluador*"]

@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: "Si usas esta herramienta en un trabajo, cítala así."
+title: "colibri-trayectorias"
+abstract: "Extrae la trayectoria de vuelo de un colibrí a partir de un video, la resume en puntos clave y estima una profundidad relativa a la flor y al fondo."
+type: software
+authors:
+  - name: "Uniendo Horizontes Verdes"
+    website: "https://sites.google.com/view/uniendohorizontesverdes/home"
+version: "0.1.1"
+license: AGPL-3.0-only
+repository-code: "https://github.com/LordO54/colibri-trayectorias"
+keywords:
+  - colibríes
+  - trayectoria
+  - video
+  - detección

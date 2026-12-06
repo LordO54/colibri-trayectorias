@@ -16,7 +16,7 @@ TRACKERS = {"bytetrack": "bytetrack.yaml", "ocsort": "ocsort.yaml"}
 MIN_SEG_S = 0.5    # los segmentos más cortos se descartan
 CUT_THR = 0.5      # correlación de histograma entre cuadros consecutivos por debajo de la cual hay corte de escena
 CUT_SIZE, CUT_BINS = (160, 90), (32, 32)   # cada cuadro se reduce a este tamaño y se resume en un histograma H × S
-# Lo que decide los cortes, para la clave de su caché (IC-2): si cambia, los cortes se recalculan
+# Lo que decide los cortes, para la clave de su caché: si cambia, los cortes se recalculan
 PARAMETROS_CORTES = {"umbral": CUT_THR, "tamano": list(CUT_SIZE), "bins": list(CUT_BINS)}
 
 
@@ -34,10 +34,10 @@ def escribir_tracker(name: str, overrides: dict, destino: Path) -> Path:
 
 
 def tiempos_2d(carga_s, inicio, fin, fines):
-    """Los tiempos de la 2D de un video (IC-2, PDR-18), con las marcas de `track_video` en segundos de
+    """Los tiempos de la 2D de un video, con las marcas de `track_video` en segundos de
     time.perf_counter: lo que tardó en cargarse el detector, el inicio y el fin del bucle, y el fin de cada cuadro.
-    - fps_en_marcha (MOP-10): los cuadros del 10 al último entre los segundos que tarda el bucle en ellos;
-    - arranque_s (MOP-19): los segundos del bucle menos los cuadros entre la velocidad en marcha;
+    - fps_en_marcha: los cuadros del 10 al último entre los segundos que tarda el bucle en ellos;
+    - arranque_s: los segundos del bucle menos los cuadros entre la velocidad en marcha;
     - carga_modelo_s: lo que tarda en cargarse el detector, antes del bucle.
     Con 10 cuadros o menos no hay tramo en marcha, y devuelve None."""
     n = len(fines)
@@ -55,7 +55,7 @@ def track_video(weights: Path, video: Path, tracker: str, cfg_path: Path, conf=C
     model = YOLO(str(weights))                  # modelo nuevo por video y configuración: estado limpio
     carga_s = time.perf_counter() - t_carga
     rows, frame_idx, t0 = [], 0, pd.Timestamp.now()
-    with abrir(video) as v:                     # el lector de video (A-15): los mismos cuadros en Windows y en Linux
+    with abrir(video) as v:                     # el lector de video: los mismos cuadros en Windows y en Linux
         fps = v.fps
         inicio, fines = time.perf_counter(), []
         for frame_idx, t_ms, frame in v:
@@ -90,8 +90,8 @@ def to_xyxy(df: pd.DataFrame) -> np.ndarray:
 
 
 def cortes_de_escena(path: Path) -> list:
-    """Cuadros donde hay un corte de escena (SR-F-07). No guarda nada: la herramienta los guarda en la caché por
-    huella del gestor de ejecuciones (RD-02)."""
+    """Cuadros donde hay un corte de escena. No guarda nada: la herramienta los guarda en la caché por huella del
+    gestor de ejecuciones."""
     prev, cuts = None, []
     with abrir(path) as v:
         for i, _, fr in v:
@@ -104,9 +104,8 @@ def cortes_de_escena(path: Path) -> list:
 
 
 def scene_cuts(path: Path, cache_dir: Path) -> list:
-    """Los cortes de un video, guardados en cache_dir por el nombre del archivo. Es la forma que usan los notebooks de
-    la investigación, que están congelados (DoD-02); la herramienta no la usa, porque dos videos con el mismo nombre
-    compartirían los cortes (RD-02)."""
+    """Los cortes de un video, guardados en cache_dir por el nombre del archivo. Es la forma que usaban los primeros
+    notebooks; la herramienta no la usa, porque dos videos con el mismo nombre compartirían los cortes."""
     path = Path(path); f = Path(cache_dir) / f"{path.stem[:60]}.json"
     if f.exists():
         return json.loads(f.read_text())

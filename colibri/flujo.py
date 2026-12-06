@@ -18,7 +18,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from .cache import huella_archivo  # noqa: F401  (vive en cache.py desde S19; se usa también como flujo.huella_archivo)
+from .cache import huella_archivo  # noqa: F401  (vive en cache.py; se usa también como flujo.huella_archivo)
 from .config import CARPETAS, CFG, DETECTOR, RAIZ
 from .regiones import comprobar_regiones
 from .registro import publicados
@@ -27,7 +27,7 @@ from .video import NoSeAbre, abrir
 EXT_VIDEO = {".mp4", ".mov", ".avi", ".mkv", ".webm", ".m4v"}
 VDA_URL = "https://github.com/DepthAnything/Video-Depth-Anything"
 VDA_CKPT_URL = "https://huggingface.co/depth-anything/Video-Depth-Anything-Small/resolve/{revision}/video_depth_anything_vits.pth"
-INTENTOS_DESCARGA = 3          # RD-15 (US-09.19): hasta tres intentos en total si falla la red
+INTENTOS_DESCARGA = 3          # hasta tres intentos en total si falla la red
 ESPERAS_DESCARGA = (5, 15)     # segundos antes del segundo y del tercer intento
 SIN_RESPUESTA_S = 60           # sin respuesta durante este tiempo, el intento falla, en lugar de esperar para siempre
 
@@ -37,7 +37,7 @@ def _nombre(stem, maxlen=48):
 
 
 class Videos(dict):
-    """{nombre: datos del video}, con la lista de los archivos que no se pudieron abrir en `omitidos` (IC-2, H1 de S18)."""
+    """{nombre: datos del video}, con la lista de los archivos que no se pudieron abrir en `omitidos`."""
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.omitidos = []
@@ -71,7 +71,7 @@ def _videos_de(fuente):
 
 def leer_videos(fuente=None, archivos=None) -> Videos:
     """{nombre: datos del video} de una carpeta (sin subcarpetas), de un archivo, o de `archivos` dentro de la carpeta.
-    Un archivo que no se puede abrir se omite y se anota en `omitidos` (SR-F-03)."""
+    Un archivo que no se puede abrir se omite y se anota en `omitidos`."""
     fuente = Path(fuente or CARPETAS["videos"])
     if archivos:
         if not fuente.exists():
@@ -81,7 +81,7 @@ def leer_videos(fuente=None, archivos=None) -> Videos:
 
 
 def leer_entradas(entradas, carpeta_descargas=None) -> Videos:
-    """Los videos de varias entradas, como las recibe la línea de comandos (IC-5): archivos, carpetas y enlaces que
+    """Los videos de varias entradas, como las recibe la línea de comandos: archivos, carpetas y enlaces que
     empiezan por https://, que se descargan en `carpeta_descargas` (por defecto, la carpeta de videos de config.yaml).
     Dos videos con el mismo nombre en carpetas distintas reciben nombres distintos, como en una sola carpeta."""
     rutas, enlaces = [], []
@@ -99,11 +99,11 @@ def leer_entradas(entradas, carpeta_descargas=None) -> Videos:
 
 def abrir_videos(rutas) -> Videos:
     """{nombre: datos del video} de una lista de archivos. Un archivo que no se puede abrir se omite y se anota en
-    `omitidos` (SR-F-03)."""
+    `omitidos`."""
     out = Videos()
     for p in rutas:
         try:
-            with abrir(p) as video:          # el lector de video (A-15)
+            with abrir(p) as video:          # el lector de video
                 datos = dict(path=p, ancho=video.ancho, alto=video.alto, fps=video.fps, frames=video.cuadros)
         except NoSeAbre:
             print(f"✗ no se puede abrir {p.name}; se omite")
@@ -112,18 +112,17 @@ def abrir_videos(rutas) -> Videos:
                 f"formatos: {', '.join(sorted(EXT_VIDEO))}.")))
             continue
         nombre = _nombre(p.stem)
-        if nombre in out:                   # con el sufijo, también 48 caracteres como mucho (regla 9 de IC-2)
+        if nombre in out:                   # con el sufijo, también 48 caracteres como mucho
             nombre = f"{_nombre(p.stem, 41)}_{hashlib.sha1(p.name.encode()).hexdigest()[:6]}"
-        if nombre in out:                   # el mismo archivo en otra carpeta (varias entradas, IC-5): por su ruta
+        if nombre in out:                   # el mismo archivo en otra carpeta (varias entradas): por su ruta
             nombre = f"{_nombre(p.stem, 41)}_{hashlib.sha1(str(Path(p).resolve()).encode()).hexdigest()[:6]}"
         out[nombre] = datos
     return out
 
 
 def detector_publicado(nombre=None):
-    """La ruta del best.pt de un detector publicado en el registro de modelos (modelos/<nombre>/best.pt; SR-I-07).
-    Sin nombre, el de config.yaml. Si no está publicado, el error dice cuáles hay. El catálogo (US-09.7) sustituirá a la
-    carpeta como fuente de lo publicado."""
+    """La ruta del best.pt de un detector publicado (modelos/<nombre>/best.pt). Sin nombre, el de config.yaml. Si no
+    está publicado, el error dice cuáles hay."""
     if nombre is None:
         return DETECTOR
     hay = publicados(RAIZ / "modelos")
@@ -150,8 +149,8 @@ COLORES_REGION = {"flor": "#2ca02c", "fondo": "#1f77b4"}      # verde y azul, en
 
 
 def ver_regiones(regiones, videos, carpeta=None):
-    """La flor y el fondo de cada video, dibujados sobre su cuadro con rejilla, para comprobarlos antes de la profundidad
-    (C8, S25-13; SR-F-15 y SR-F-16). Antes, comprueba que están bien escritos (colibri.regiones), y avisa del nombre
+    """La flor y el fondo de cada video, dibujados sobre su cuadro con rejilla, para comprobarlos antes de la profundidad.
+    Antes, comprueba que están bien escritos (colibri.regiones), y avisa del nombre
     que no es de ningún video."""
     regiones = comprobar_regiones(regiones or {})
     if not regiones:
@@ -166,8 +165,8 @@ def ver_regiones(regiones, videos, carpeta=None):
 
 
 def cuadro_con_rejilla(nombre, v, carpeta=None, salida=None, divisiones=10, regiones=None):
-    """El cuadro de `ver_cuadro`, con su rejilla de 0 a 1 (SR-F-16). Con `regiones` ({"flor": rectángulo, "fondo":
-    rectángulo}), las dibuja encima (C8). Con `salida`, lo guarda en ese archivo y lo cierra, para quien usa la línea de
+    """El cuadro de `ver_cuadro`, con su rejilla de 0 a 1. Con `regiones` ({"flor": rectángulo, "fondo":
+    rectángulo}), las dibuja encima. Con `salida`, lo guarda en ese archivo y lo cierra, para quien usa la línea de
     comandos; sin ella, devuelve la figura."""
     f = Path(carpeta) / nombre / "trayectoria.csv" if carpeta else None
     i = int(pd.read_csv(f).frame.median()) if f and f.exists() else v["frames"] // 2
@@ -186,7 +185,7 @@ def cuadro_con_rejilla(nombre, v, carpeta=None, salida=None, divisiones=10, regi
 
 
 def _es_de_la_red(error):
-    """¿Es un fallo de la red, de los que pueden no repetirse en el intento siguiente (RD-15)? Un 404, un archivo que no
+    """¿Es un fallo de la red, de los que pueden no repetirse en el intento siguiente? Un 404, un archivo que no
     existe o una huella distinta no lo son: intentarlo otra vez daría lo mismo."""
     if isinstance(error, urllib.error.HTTPError):
         return error.code == 429 or error.code >= 500
@@ -199,7 +198,7 @@ def _es_de_la_red(error):
 
 def _diagnostico_red(url):
     """Qué pasa al conectar con el sitio de `url`, por familia de direcciones. Cuando fallan todas, Python informa solo
-    del último error, que con un sitio que tiene IPv6 es el de IPv6 aunque la causa sea otra (S20-17)."""
+    del último error, que con un sitio que tiene IPv6 es el de IPv6 aunque la causa sea otra."""
     partes = urlsplit(url)
     if not partes.hostname:
         return ""
@@ -228,7 +227,7 @@ def _diagnostico_red(url):
 
 
 def _sin_red(que, url, error):
-    """El error que ve el analista cuando no llega una descarga después de todos los intentos (SR-F-28, RD-15)."""
+    """El error que se ve cuando no llega una descarga después de todos los intentos."""
     sitio = urlsplit(url).hostname or url
     return ConnectionError(
         f"No se pudo descargar {que} de {sitio} después de {INTENTOS_DESCARGA} intentos. El último error: {error}. "
@@ -238,8 +237,8 @@ def _sin_red(que, url, error):
 
 
 def descargar_verificado(url, destino, huella):
-    """Descarga `url` en `destino` solo si su huella es `huella`. Si no coincide, no deja nada y avisa (SR-I-09). Si
-    falla la red, lo intenta otra vez, hasta INTENTOS_DESCARGA veces, y si no llega dice la causa (RD-15, US-09.19)."""
+    """Descarga `url` en `destino` solo si su huella es `huella`. Si no coincide, no deja nada y avisa. Si falla
+    la red, lo intenta otra vez, hasta INTENTOS_DESCARGA veces, y si no llega dice la causa."""
     destino = Path(destino); parcial = destino.with_name(destino.name + ".part")
     destino.parent.mkdir(parents=True, exist_ok=True)
     try:
@@ -267,7 +266,7 @@ def descargar_verificado(url, destino, huella):
 
 
 def _clonar(url, destino):
-    """`git clone`, hasta INTENTOS_DESCARGA veces (RD-15). git no dice si un fallo es de la red, así que se reintenta
+    """`git clone`, hasta INTENTOS_DESCARGA veces. git no dice si un fallo es de la red, así que se reintenta
     cualquiera; un intento fallido no deja la carpeta a medias."""
     for intento in range(INTENTOS_DESCARGA):
         r = subprocess.run(["git", "clone", "-q", url, str(destino)], capture_output=True, text=True)
@@ -299,7 +298,7 @@ def commit_de(repo):
 
 
 def preparar_modelo_profundidad(prof=None):
-    """Prepara Video Depth Anything Small en la versión fijada (SR-I-09): el código en su commit y el checkpoint en su
+    """Prepara Video Depth Anything Small en la versión fijada: el código en su commit y el checkpoint en su
     revisión, con su huella. `prof` es la sección `profundidad` de la configuración de la ejecución; sin ella, la de
     config.yaml. Lo que falte se descarga la primera vez."""
     prof = prof or CFG["profundidad"]; repo, ckpt = RAIZ / prof["repo"], RAIZ / prof["checkpoint"]

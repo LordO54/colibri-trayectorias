@@ -1,19 +1,21 @@
-"""Interfaz de uso: la orden `colibri` (contrato IC-5). Es la segunda forma de usar la herramienta, desde el clon o desde
-la imagen de contenedor (SR-C-10), con las regiones de flor y fondo en un archivo (SR-F-15):
+"""La orden `colibri`: la otra forma de usar la herramienta, además del notebook, desde el clon o desde la imagen de
+contenedor, con las regiones de flor y fondo en un archivo:
 
     colibri procesar ENTRADA... [--regiones ARCHIVO] [--detector NOMBRE] [--salida CARPETA] [--config ARCHIVO]
-                                [--metodo salientes|uniforme] [--puntos N] [--sin-profundidad] [--registro CARPETA]
-    colibri detectores [--registro CARPETA]
+                                [--metodo salientes|uniforme] [--puntos N] [--sin-profundidad]
+    colibri detectores
     colibri --version
 
 `procesar` devuelve 0 si todos los videos se procesaron, 1 si alguno falló, no tenía ave o no se pudo abrir, y 2 ante un
 error de uso o de configuración, sin procesar nada. Su última línea es siempre `ejecucion=<ruta absoluta>`, vacía con el
-código 2, para que un programa (el evaluador, la CI) la encuentre sin interpretar los mensajes. Los mensajes van por la
+código 2, para que otro programa la encuentre sin interpretar los mensajes. Los mensajes van por la
 salida estándar, en español y en UTF-8.
 
 Lo pesado (OpenCV, matplotlib, PyTorch) se importa solo para `procesar`, así que `--version` y `detectores` responden
-enseguida. Y la orden dibuja sin ventana: fuera de Jupyter, `plt.show()` abriría una y esperaría a que alguien la cerrara
-(H6 de S19).
+enseguida. Y la orden dibuja sin ventana: fuera de Jupyter, `plt.show()` abriría una y esperaría a que alguien la cerrara.
+
+`--registro CARPETA`, que no sale en la ayuda, usa un registro de prueba: sirve para probar un detector nuevo antes de
+publicarlo (colibri.registro).
 """
 import argparse
 import contextlib
@@ -30,15 +32,15 @@ import yaml
 from . import config, registro
 from .regiones import RegionNoValida, comprobar_rectangulo
 
-CONTRATO_REGIONES, VERSION_REGIONES = "IC-5", "1.0"
+# El formato del archivo de regiones y su versión. Desde la 1.1, las líneas «contrato» y «version» son opcionales: el
+# archivo lo escribe una persona, y sin ellas se lee como el de esta versión
+CONTRATO_REGIONES, VERSION_REGIONES = "IC-5", "1.1"
 MAYOR_REGIONES = VERSION_REGIONES.split(".")[0]
 NOMBRE_VIDEO = re.compile(r"[a-z0-9_]{1,48}")
 SECCIONES = ("carpetas", "detector", "seguimiento", "union", "puntos", "profundidad")
 DATOS = "COLIBRI_DATOS"          # en la imagen: la carpeta donde se monta la del analista (Dockerfile)
 
-EJEMPLO_REGIONES = """contrato: IC-5
-version: "1.0"            # entre comillas
-regiones:
+EJEMPLO_REGIONES = """regiones:
   nombre_del_video:       # el que imprime la orden, y el de su carpeta
     flor: [x0, y0, x1, y1]    # la referencia cercana, en fracciones del cuadro (de 0 a 1)
     fondo: [x0, y0, x1, y1]   # la lejana"""
@@ -52,7 +54,7 @@ AYUDA = f"""Ejemplos:
   colibri detectores
       Los detectores publicados, con el vigente marcado.
 
-El archivo de regiones (contrato IC-5):
+El archivo de regiones:
 {EJEMPLO_REGIONES}
 
 En la imagen de contenedor, monta tu carpeta en /datos y pasa tu zona horaria, para que cada ejecución
@@ -61,16 +63,17 @@ se nombre con tu hora (sin TZ, la imagen usa UTC):
 
 
 class ErrorDeUso(Exception):
-    """Un error de uso o de configuración: la orden termina con código 2, sin procesar nada (IC-5)."""
+    """Un error de uso o de configuración: la orden termina con código 2, sin procesar nada."""
 
 
-# --- El archivo de regiones (IC-5) ----------------------------------------------------------------------------------
+# --- El archivo de regiones -----------------------------------------------------------------------------------------
 
 def leer_regiones(ruta):
-    """{nombre del video: {"flor": (x0, y0, x1, y1), "fondo": (…)}} de un archivo de regiones (IC-5). Lo comprueba un
-    lector propio, y no jsonschema, para que cada mensaje diga en español qué video y qué región corregir (SR-F-28).
-    Con la versión 1.0, es tan estricto como el esquema: un campo de más suele ser una errata. Con una versión menor más
-    alta, ignora los campos que no conoce (regla 3 de §3.1.5). Con otra versión mayor, no adivina."""
+    """{nombre del video: {"flor": (x0, y0, x1, y1), "fondo": (…)}} de un archivo de regiones. Lo comprueba un lector
+    propio, y no jsonschema, para que cada mensaje diga en español qué video y qué región corregir. Sin «version», el
+    archivo es de esta versión. Con esta versión o una anterior de la misma mayor, es tan estricto como el esquema: un
+    campo de más suele ser una errata. Con una versión menor más alta, ignora los campos que no conoce. Con otra versión
+    mayor, no adivina."""
     ruta = Path(ruta)
     if not ruta.is_file():
         raise ErrorDeUso(f"No existe el archivo de regiones {ruta}.")
@@ -81,10 +84,13 @@ def leer_regiones(ruta):
         linea = f" (línea {donde.line + 1})" if donde else ""
         raise ErrorDeUso(f"El archivo de regiones {ruta} no se puede leer como YAML{linea}. Compáralo con el ejemplo "
                          "de colibri procesar --help.") from None
-    if not isinstance(datos, dict) or datos.get("contrato") != CONTRATO_REGIONES:
-        raise ErrorDeUso(f"{ruta} no es un archivo de regiones: le falta la línea «contrato: IC-5». Compáralo con el "
-                         "ejemplo de colibri procesar --help.")
-    version = datos.get("version")
+    if not isinstance(datos, dict):
+        raise ErrorDeUso(f"{ruta} no es un archivo de regiones: tiene que empezar por la línea «regiones:». Compáralo "
+                         "con el ejemplo de colibri procesar --help.")
+    if "contrato" in datos and datos["contrato"] != CONTRATO_REGIONES:
+        raise ErrorDeUso(f"{ruta} no es un archivo de regiones: su línea «contrato» dice «{datos['contrato']}». Bórrala, "
+                         "o compara el archivo con el ejemplo de colibri procesar --help.")
+    version = datos.get("version", VERSION_REGIONES)
     if not isinstance(version, str):
         raise ErrorDeUso(f"En {ruta}, la versión va entre comillas: version: \"1.0\". Sin ellas, YAML la lee como un "
                          "número.")
@@ -92,7 +98,7 @@ def leer_regiones(ruta):
         raise ErrorDeUso(f"Este archivo de regiones es de otra versión de la herramienta (version: \"{version}\"), y "
                          f"esta lee la {MAYOR_REGIONES}. La orden no adivina: escríbelo con la versión "
                          f"\"{VERSION_REGIONES}\".")
-    estricto = version == VERSION_REGIONES
+    estricto = _menor(version) <= _menor(VERSION_REGIONES)
     if estricto:
         _sin_campos_de_mas(datos, {"contrato", "version", "regiones"}, f"{ruta}")
     regiones = datos.get("regiones")
@@ -112,6 +118,14 @@ def leer_regiones(ruta):
     return salida
 
 
+def _menor(version):
+    """La versión menor de un texto «MAYOR.MENOR»; un texto que no es así cuenta como una menor más alta."""
+    try:
+        return int(version.split(".")[1])
+    except (IndexError, ValueError):
+        return float("inf")
+
+
 def _sin_campos_de_mas(datos, conocidos, donde):
     de_mas = sorted(str(k) for k in datos if k not in conocidos)
     if de_mas:
@@ -120,8 +134,8 @@ def _sin_campos_de_mas(datos, conocidos, donde):
 
 
 def _rectangulo(valor, nombre, region):
-    """La regla de colibri.regiones, la misma que en el notebook (US-10.3, DR-1). En el archivo, cada rectángulo es una
-    lista entre corchetes, y la rejilla está en rejilla.jpg."""
+    """La regla de colibri.regiones, la misma que en el notebook. En el archivo, cada rectángulo es una lista entre
+    corchetes, y la rejilla está en rejilla.jpg."""
     if valor is not None and not isinstance(valor, list):
         raise ErrorDeUso(f"La región «{region}» del video «{nombre}» tiene que ser cuatro números entre corchetes: "
                          "[x0, y0, x1, y1].")
@@ -152,7 +166,7 @@ def _configuracion(ruta):
 
 
 def _detector(cfg, args):
-    """(ruta de los pesos, nombre, registro) del detector de la ejecución. Siempre de un registro (SR-I-07): el de
+    """(ruta de los pesos, nombre, registro) del detector de la ejecución. Siempre de un registro: el de
     prueba con --registro; si no, uno publicado en modelos/, por su nombre. Una configuración que apunta a otros pesos
     se rechaza: --config no es una puerta para pesos sueltos."""
     if args.registro:
@@ -167,7 +181,7 @@ def _detector(cfg, args):
         if en_config != (config.RAIZ / "modelos" / nombre / "best.pt").resolve():
             raise registro.ErrorDeRegistro(f"La configuración usa unos pesos de fuera del registro de modelos "
                                            f"({cfg['detector']}). La herramienta solo usa detectores publicados en "
-                                           f"modelos/ (SR-I-07): {', '.join(hay) or 'ninguno'}.")
+                                           f"modelos/: {', '.join(hay) or 'ninguno'}.")
     if nombre not in hay:
         raise registro.ErrorDeRegistro(f"El detector «{nombre}» no está publicado en modelos/. Los publicados son: "
                                        f"{', '.join(hay) or 'ninguno'}. Míralos con colibri detectores.")
@@ -196,7 +210,7 @@ def _procesar(args):
     salidas = Path(args.salida).resolve() if args.salida else carpetas["salidas"]
 
     import matplotlib
-    matplotlib.use("Agg", force=True)        # sin ventanas (H6 de S19)
+    matplotlib.use("Agg", force=True)        # sin ventanas
     import warnings
     warnings.filterwarnings("ignore", message="FigureCanvasAgg is non-interactive")
     from . import ejecuciones, flujo
@@ -241,7 +255,7 @@ def _resumen(e, videos, hubo_regiones):
     if procesados and not hubo_regiones:
         print("\nPara la profundidad, mira el cuadro con rejilla de cada video (rejilla.jpg, en su carpeta) y escribe un "
               "archivo de regiones como este; después, vuelve a procesar con --regiones:")
-        print("contrato: IC-5\nversion: \"1.0\"\nregiones:")
+        print("regiones:")
         for n in procesados:
             print(f"  {n}:\n    flor: [x0, y0, x1, y1]\n    fondo: [x0, y0, x1, y1]")
     bien = all(v["estado"] == "procesado" for v in p["videos"]) and not p["omitidos"]
@@ -300,7 +314,7 @@ def _en_espanol():
 
 
 class _Analizador(argparse.ArgumentParser):
-    """Un error de uso sale por la salida estándar, como los demás mensajes (IC-5), y termina con código 2."""
+    """Un error de uso sale por la salida estándar, como los demás mensajes, y termina con código 2."""
 
     def error(self, message):
         raise ErrorDeUso(f"{message}. Mira {self.prog} --help.")
@@ -314,16 +328,16 @@ def _version():
 
 
 def analizador():
-    p = _Analizador(prog="colibri", description="Trayectorias de colibríes en video (contrato IC-5).", epilog=AYUDA,
+    p = _Analizador(prog="colibri", description="Trayectorias de colibríes en video.", epilog=AYUDA,
                     formatter_class=argparse.RawDescriptionHelpFormatter, color=False)
     p.add_argument("--version", action="version",
-                   version=f"colibri {_version()} (contratos IC-5 {VERSION_REGIONES} e IC-2)")
+                   version=f"colibri {_version()}")
     ordenes = p.add_subparsers(dest="orden", metavar="ORDEN", parser_class=_Analizador)
     pr = ordenes.add_parser("procesar", help="procesa videos: la 2D y, con --regiones, la 3D", epilog=AYUDA,
                             formatter_class=argparse.RawDescriptionHelpFormatter, color=False)
     pr.add_argument("entradas", nargs="+", metavar="ENTRADA",
                     help="videos, carpetas con videos o enlaces que empiezan por https://")
-    pr.add_argument("--regiones", metavar="ARCHIVO", help="el archivo de regiones; sin él, solo la 2D (SR-F-19)")
+    pr.add_argument("--regiones", metavar="ARCHIVO", help="el archivo de regiones; sin él, solo la 2D")
     pr.add_argument("--detector", metavar="NOMBRE", help="un detector publicado (colibri detectores); por defecto, el "
                                                          "vigente")
     pr.add_argument("--salida", metavar="CARPETA", help="la carpeta de salidas: la ejecución va en CARPETA/ejecuciones/ "
@@ -332,7 +346,7 @@ def analizador():
     pr.add_argument("--metodo", choices=("salientes", "uniforme"), help="cómo se eligen los puntos clave")
     pr.add_argument("--puntos", type=int, metavar="N", help="cuántos puntos clave por video (7 en config.yaml)")
     pr.add_argument("--sin-profundidad", action="store_true", help="solo la 2D, aunque haya regiones")
-    pr.add_argument("--registro", metavar="CARPETA", help=argparse.SUPPRESS)      # para el evaluador (IC-7, §5.1)
+    pr.add_argument("--registro", metavar="CARPETA", help=argparse.SUPPRESS)      # un registro de prueba (colibri.registro)
     de = ordenes.add_parser("detectores", help="lista los detectores publicados y marca el vigente", color=False)
     de.add_argument("--registro", metavar="CARPETA", help=argparse.SUPPRESS)
     return p

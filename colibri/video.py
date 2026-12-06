@@ -1,4 +1,4 @@
-"""El lector de video (componente «Ingesta de video»; A-15, RD-14). Es el único módulo que abre un video para leer sus
+"""El lector de video. Es el único módulo que abre un video para leer sus
 cuadros: lo usan la detección, los cortes de escena, la profundidad y las figuras.
 
     with abrir(ruta) as video:
@@ -7,17 +7,16 @@ cuadros: lo usan la detección, los cortes de escena, la profundidad y las figur
             ...
         video.cuadro(i)                    # el cuadro i, el mismo que da la lectura en orden; None si no existe
 
-Por qué así (S20, H6 y A-15). De un archivo a un cuadro hay tres pasos: separar los paquetes del contenedor,
+Por qué así. De un archivo a un cuadro hay tres pasos: separar los paquetes del contenedor,
 decodificarlos a YUV y convertir el YUV a BGR. Los dos primeros los fija la norma de cada códec, y dan lo mismo en
 Windows y en Linux. El tercero necesita una matriz de color, y cada versión de FFmpeg elegía una distinta cuando no se
-le decía: es la no conformidad 14. Aquí la matriz se indica siempre, MATRIZ, y la conversión la hace el FFmpeg que trae
+le decía, y Windows y Linux daban cuadros distintos del mismo video. Aquí la matriz se indica siempre, MATRIZ, y la conversión la hace el FFmpeg que trae
 PyAV, la misma versión en los dos sistemas. Con BT.601, los cuadros son, bit a bit, los que daba OpenCV 5.0 en Windows,
-que es con lo que se hizo la investigación y se entrenó el detector vigente (S20-03).
+que es con lo que se hizo la investigación y se entrenó el detector vigente.
 
 `identidad()` dice qué lector se usó y la huella de los cuadros que da con el video de referencia, que va en
-colibri/datos/. Es el identificador de la configuración del lector (SEH 6.5.1.2.2): si otro sistema o otra versión
-decodifican distinto, la huella cambia aunque el lock diga lo mismo. Va en la procedencia y en las claves de la caché
-(IC-2 1.3), y la prueba tests/unitarias/test_lector.py la fija.
+colibri/datos/. Es el identificador de la configuración del lector: si otro sistema o otra versión
+decodifican distinto, la huella cambia aunque el lock diga lo mismo. Va en la procedencia y en las claves de la caché.
 """
 import hashlib
 from functools import lru_cache
@@ -27,8 +26,8 @@ import av
 import numpy as np
 from av.video.reformatter import Colorspace
 
-# La matriz con que se pasa de YUV a BGR (S20-03): BT.601, como OpenCV 5.0 en Windows. El rango es el que declara el
-# video. Es un parámetro interno, no una opción del analista; con el catálogo (US-09.7), la dirá cada detector.
+# La matriz con que se pasa de YUV a BGR: BT.601, como OpenCV 5.0 en Windows. El rango es el que declara el video. Es
+# un parámetro interno, no una opción: va con el detector, que se entrenó con cuadros leídos así.
 MATRIZ = "bt601"
 _COLORSPACE = {"bt601": Colorspace.ITU601, "bt709": Colorspace.ITU709}
 REFERENCIA = Path(__file__).parent / "datos" / "referencia_lector.mp4"
@@ -36,7 +35,7 @@ _ADELANTE = 60       # para un cuadro hasta 60 más allá del último leído, se
 
 
 class NoSeAbre(OSError):
-    """El archivo no se puede abrir como video (SR-F-03)."""
+    """El archivo no se puede abrir como video."""
 
 
 class Video:
@@ -63,7 +62,7 @@ class Video:
             self.fps = float(tasa) if tasa else 0.0
             self._tb = float(self._s.time_base)
             self._dec, self._ultimo = None, None
-            primero = self.cuadro(0)              # el ancho y el alto, ya girados, como OpenCV (H9 de S20)
+            primero = self.cuadro(0)              # el ancho y el alto, ya girados, como OpenCV
             if primero is None:
                 raise NoSeAbre(f"No se puede decodificar {self.ruta.name}")
             self.alto, self.ancho = primero.shape[:2]
@@ -130,7 +129,7 @@ def abrir(ruta, matriz=MATRIZ):
 
 @lru_cache(maxsize=None)
 def identidad(matriz=MATRIZ):
-    """Qué lector se usa y la huella de los cuadros que da con el video de referencia (IC-2 1.3, RD-14). Se calcula
+    """Qué lector se usa y la huella de los cuadros que da con el video de referencia. Se calcula
     una vez por proceso: el video de referencia tiene 30 cuadros de 160 × 120."""
     h = hashlib.sha256()
     with abrir(REFERENCIA, matriz) as v:

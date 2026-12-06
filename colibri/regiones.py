@@ -1,14 +1,14 @@
 """Las regiones de la 3D, la flor y el fondo: la regla de un rectángulo, la misma en la orden y en el notebook.
 
-Hasta S25 solo la comprobaba la orden (IC-5). En el notebook, un rectángulo al revés llegaba a la profundidad y fallaba
-con un error que no decía qué corregir (US-10.3, DR-1; SR-F-28). Este módulo no importa nada pesado, para que la orden
-pueda usarlo antes de elegir el backend de matplotlib.
+Así, un rectángulo al revés se rechaza con un mensaje que dice qué corregir, tanto en la orden como en el notebook, antes
+de llegar a la profundidad. Este módulo no importa nada pesado, para que la orden pueda usarlo antes de elegir el
+backend de matplotlib.
 """
 from numbers import Real
 
 
 class RegionNoValida(ValueError):
-    """Una región de la 3D mal escrita. El mensaje dice qué corregir (SR-F-28)."""
+    """Una región de la 3D mal escrita. El mensaje dice qué corregir."""
 
 
 def comprobar_rectangulo(valor, nombre, region):

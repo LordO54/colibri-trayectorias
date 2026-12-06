@@ -3,8 +3,6 @@
 *.env
 !.env.example
 
-# Ajustes personales de Claude Code (por ejemplo, los dominios del sandbox)
-.claude/settings.local.json
 
 # Entornos y cachés
 .venv*/
@@ -20,15 +18,10 @@ videos/*
 salidas/*
 !salidas/.gitkeep
 
-# Del sistema de entrenamiento: datasets y corridas (US-09.1)
-entrenamiento/datasets/*
-!entrenamiento/datasets/.gitkeep
-entrenamiento/corridas/*
-!entrenamiento/corridas/.gitkeep
 
-# Nunca en el repo: videos, mapas, datos pesados
+# Nunca en el repositorio: videos, mapas de profundidad ni datos pesados
 *.mp4
-# ...salvo el nuestro: el video de referencia del lector (RD-14, S20)
+# ...salvo el video de referencia del lector de video, que es sintético
 !colibri/datos/referencia_lector.mp4
 *.mov
 *.avi
@@ -39,11 +32,10 @@ entrenamiento/corridas/*
 *.npz
 *.npy
 *.zip
-!investigacion/datos_derivados/vv/prueba_etiquetas_corregidas.zip
 *.cache
 runs/
 datos/
-# ...salvo la carpeta del video de referencia del lector (S20); sus otros videos siguen fuera
+# ...salvo la carpeta del video de referencia del lector; sus otros videos siguen fuera
 !colibri/datos/
 
 # Pesos: en git solo los detectores publicados en modelos/<nombre>/
@@ -52,22 +44,9 @@ datos/
 !modelos/*/best.pt
 modelos/Video-Depth-Anything/
 
-# Investigación: ajustes del equipo y zona de trabajo
-investigacion/config.local.yaml
-investigacion/trabajo/
-
-# Imágenes de datasets
-investigacion/datos_derivados/**/*.jpg
-investigacion/datos_derivados/**/*.png
 
 # Figuras con cuadros de video: no se redistribuyen
 *_fondo.png
 tira_*.jpg
 puntos_sobre_video.png
 revision_3d.jpg
-investigacion/resultados/**/trayectoria_*.png
-trayectorias_comparacion.png
-
-# Structurizr: lo genera el servidor a partir de workspace.dsl
-docs/arquitectura/structurizr/.structurizr/
-docs/arquitectura/structurizr/workspace.json

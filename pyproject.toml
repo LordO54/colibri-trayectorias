@@ -4,14 +4,12 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "colibri"
-version = "0.1.0"
+version = "0.1.1"
 description = "Trayectorias de colibríes en video: detección, seguimiento, puntos clave y profundidad relativa"
-requires-python = "==3.14.*"       # SR-C-06: una sola versión de Python, la de .python-version (S15-03, S16).
-                                  # 3.15 espera a US-09.16: pillow-avif-plugin, que pide roboflow, no tiene rueda para 3.15
-license = "AGPL-3.0-only"       # SR-C-03: la licencia de Ultralytics, como en su repositorio
+requires-python = "==3.14.*"       # una sola versión de Python, la de .python-version, en Windows y en Linux
+license = "AGPL-3.0-only"          # la licencia de Ultralytics, como en su repositorio
 license-files = ["LICENSE"]
-# Sistema de trayectorias: lo que instala el analista con `uv sync` (A-12, US-08.3). Aquí va lo que el código importa
-# o ejecuta, sin versión: las exactas, de esto y de lo que arrastra, están en uv.lock (S16: las más recientes de hoy).
+# Lo que el código importa o ejecuta, sin versión: las versiones exactas, de esto y de lo que arrastra, están en uv.lock
 dependencies = [
     "ultralytics",              # AGPL-3.0: el detector YOLO26 y el tracker
     "lap",                      # BSD-2-Clause: lo usa el tracker. Si falta, Ultralytics lo instala por su cuenta al ejecutar
@@ -21,36 +19,27 @@ dependencies = [
     "pandas",
     "scipy",
     "matplotlib",
-    "opencv-python",            # Apache-2.0. Ya no lee el video (A-15); sigue en 5.0 hasta que una versión aporte algo (CI-F-15, S20-08)
-    "av",                       # BSD-3-Clause, con FFmpeg dentro (GPL, por x264 y x265): el lector de video (A-15, RD-14)
+    "opencv-python",            # Apache-2.0: las figuras y el tratamiento de los cuadros; el video lo lee PyAV
+    "av",                       # BSD-3-Clause, con FFmpeg dentro (GPL, por x264 y x265): el lector de video
     "pyyaml",
     "plotly",                   # la figura 3D
     "einops",                   # Video Depth Anything
     "easydict",                 # Video Depth Anything
     "tqdm",                     # Video Depth Anything
-    "yt-dlp",                   # descargar_urls
+    "yt-dlp",                   # descargar videos desde un enlace
     "ipykernel",                # el kernel del notebook
-    "jupyterlab",               # para abrir el notebook: nodo «Clon del repositorio» del modelo C4
+    "jupyterlab",               # para abrir el notebook
 ]
 
 [project.scripts]
-# La orden de IC-5 (US-09.3): `uv run colibri` en el clon, y el punto de entrada de la imagen de contenedor
+# La orden `colibri`: `uv run colibri` en el clon, y el punto de entrada de la imagen de contenedor
 colibri = "colibri.cli:main"
 
-[project.optional-dependencies]
-# El equipo, para verificar y versionar: uv sync --all-packages --all-extras
-pruebas = [
-    "pytest",                   # SR-Q-03
-    "jsonschema",               # MIT; docs/validar_docs.py valida los esquemas y ejemplos de los contratos (US-08.2)
-    "nbstripout",               # MIT; el filtro de git que quita las salidas de los notebooks (.gitattributes)
-]
 
 [tool.uv]
 required-version = ">=0.13.9"
-# Roboflow (del sistema de entrenamiento) trae opencv-python-headless, que instala el mismo módulo cv2: tiene que ir en la
-# misma versión que opencv-python. Hasta S20 las dos se retenían en <5.1; desde S20-08, si se sube una, se sube la otra.
-# El lock se resuelve solo para donde corre el sistema (SR-C-06, CI-F-13): Windows y Linux, en x86-64. Y cada paquete
-# tiene que tener rueda para los dos: así, «la versión más reciente que podamos usar» lo comprueba uv (US-08.5).
+# El entorno se resuelve solo para donde corre la herramienta: Windows y Linux, en x86-64, y cada paquete tiene que
+# tener rueda para los dos
 environments = [
     "sys_platform == 'win32' and platform_machine == 'AMD64'",
     "sys_platform == 'linux' and platform_machine == 'x86_64'",
@@ -60,15 +49,8 @@ required-environments = [
     "sys_platform == 'linux' and platform_machine == 'x86_64'",
 ]
 
-# Los otros dos sistemas son miembros del workspace, cada uno con su propio pyproject.toml y el mismo uv.lock: el de
-# entrenamiento de detectores (A-13, US-09.1) y el evaluador de la entrega (A-17, US-09.5). Las opciones de [tool.uv] de
-# aquí valen para todo el workspace. `uv sync` en la raíz instala solo la herramienta, que es lo del analista
-# (SR-C-08); el equipo instala los tres con `uv sync --all-packages --all-extras`.
-[tool.uv.workspace]
-members = ["entrenamiento", "evaluador"]
 
-# PyTorch para CUDA 13.2 sale de su propio índice: el más reciente que admite el controlador de la laptop (617.42, hasta
-# CUDA 13.4). `explicit`: de ahí solo salen los paquetes que lo piden abajo.
+# PyTorch para CUDA 13.2 sale de su propio índice. `explicit`: de ahí solo salen los paquetes que lo piden abajo
 [[tool.uv.index]]
 name = "pytorch-cu132"
 url = "https://download.pytorch.org/whl/cu132"
@@ -82,11 +64,5 @@ torchvision = { index = "pytorch-cu132" }
 include = ["colibri*"]
 
 [tool.setuptools.package-data]
-colibri = ["datos/*.mp4"]        # el video de referencia del lector (RD-14): identidad() lo decodifica
+colibri = ["datos/*.mp4"]        # el video de referencia del lector de video
 
-[tool.pytest.ini_options]
-# Una subcarpeta de tests/ por nivel de la V (C4_ARQUITECTURA.md §7): unitarias, componente, integracion y sistema.
-testpaths = ["tests"]
-pythonpath = ["tests"]          # para importar tests/sinteticos.py desde cualquier nivel
-addopts = "-ra --strict-markers"
-xfail_strict = true             # un xfail que empieza a pasar es una señal: hay que quitar la marca

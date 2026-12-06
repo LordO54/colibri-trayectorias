@@ -16,8 +16,8 @@ N_BG, MIN_MASK_PX = 60, 30
 
 
 def read_frame(cap, f):
-    """El cuadro f de un video abierto con el lector (colibri.video, A-15), que es lo que usa la herramienta. Los
-    notebooks de la investigación le pasan un cv2.VideoCapture, y con él funciona como antes (H6 de S18)."""
+    """El cuadro f de un video abierto con el lector de la herramienta (colibri.video). También acepta un
+    cv2.VideoCapture, que es lo que usaban los primeros notebooks."""
     if hasattr(cap, "cuadro"):
         return cap.cuadro(f)
     cap.set(cv2.CAP_PROP_POS_FRAMES, int(f)); ok, fr = cap.read()
@@ -209,14 +209,14 @@ def liberar_memoria():
 
 def hay_gpu():
     """Si hay una GPU de CUDA para calcular la profundidad. Video Depth Anything carga en la GPU (`cargar_vda`); la 2D
-    funciona también sin ella (SR-C-07)."""
+    funciona también sin ella."""
     import torch
     return torch.cuda.is_available()
 
 
 def con_memoria(tamanos, calcular, nombre=""):
-    """Llama a calcular(tamaño) con cada resolución de `tamanos`, de mayor a menor, hasta que quepa en la memoria
-    (SR-F-29). Devuelve la resolución usada y lo que devuelva calcular."""
+    """Llama a calcular(tamaño) con cada resolución de `tamanos`, de mayor a menor, hasta que quepa en la memoria.
+    Devuelve la resolución usada y lo que devuelva calcular."""
     import torch
     for tamano in tamanos:
         try:
@@ -248,7 +248,7 @@ def cargar_vda(repo, ckpt):
 
 def mapas_video(modelo, path, destino, sizes, nombre=""):
     """Los mapas de VDA Small de un video, el original y el volteado, los dos a la misma resolución: la mayor de
-    `sizes` que quepa en la memoria (SR-F-29). Los escribe en destino/orig.npz y destino/flip.npz, y la resolución
+    `sizes` que quepa en la memoria. Los escribe en destino/orig.npz y destino/flip.npz, y la resolución
     usada, en destino/info.json. Devuelve esa resolución."""
     import time
     import torch
@@ -274,8 +274,8 @@ def mapas_video(modelo, path, destino, sizes, nombre=""):
 
 def mapas_vda(videos_vda, cache, sizes, repo, ckpt):
     """Mapas de VDA Small de {nombre: ruta}, original y volteado, en <cache>/<nombre>_{orig,flip}.npz. Los que existen no se rehacen.
-    Es la forma que usan los notebooks de la investigación, congelados (DoD-02); la herramienta usa `mapas_video` con la caché
-    por huella (RD-02)."""
+    Es la forma que usaban los primeros notebooks, que los guardaban por el nombre del video; la herramienta usa
+    `mapas_video`, con la caché por huella."""
     cache = Path(cache); cache.mkdir(parents=True, exist_ok=True)
     pendientes = {n: p for n, p in videos_vda.items() if not all((cache / f"{n}_{t}.npz").exists() for t in ("orig", "flip"))}
     if not pendientes:

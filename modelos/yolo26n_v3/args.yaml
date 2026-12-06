@@ -1,7 +1,7 @@
 task: detect
 mode: train
-model: D:/video_eval/yolo26n.pt
-data: D:/video_eval/colibri-logo/entrenamiento/corridas/yolo26n_v3/datos/data.yaml
+model: yolo26n.pt
+data: data.yaml
 epochs: 40
 time: null
 patience: 10
@@ -12,7 +12,7 @@ save_period: -1
 cache: disk
 device: ""
 workers: 3
-project: D:/video_eval/colibri-logo/entrenamiento/corridas
+project: corridas
 name: yolo26n_v3
 exist_ok: true
 pretrained: true
@@ -112,4 +112,4 @@ auto_augment: randaugment
 erasing: 0.4
 cfg: null
 tracker: tracktrack.yaml
-save_dir: D:\video_eval\colibri-logo\entrenamiento\corridas\yolo26n_v3
+save_dir: yolo26n_v3

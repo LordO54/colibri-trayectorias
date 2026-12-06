@@ -1,9 +1,9 @@
-"""El informe de una ejecución: un solo HTML con sus tablas, sus figuras y la explicación de cada salida (SR-F-33,
-US-10.4). Es para mirar, como las figuras: no es parte de IC-2, y nadie lo lee con un programa.
+"""El informe de una ejecución: un solo HTML con sus tablas, sus figuras y la explicación de cada salida. Es para
+mirar, como las figuras: no es parte del formato de las ejecuciones, y nadie lo lee con un programa.
 
 Lo escribe `Ejecucion.cerrar`, así que lo dan el notebook, la orden y la imagen. Lee solo lo que ya está en la carpeta de
 la ejecución. No carga nada de fuera del archivo: las figuras van dentro, en JPG, para que se abra en un navegador sin
-servidor ni conexión (como pide SR-I-05 a la escena 3D) y se pueda enviar solo. El enlace a la escena 3D es la excepción:
+servidor ni conexión, como la escena 3D, y se pueda enviar solo. El enlace a la escena 3D es la excepción:
 es otro archivo de la carpeta.
 """
 import base64
@@ -18,7 +18,7 @@ import pandas as pd
 ANCHO_MAX = 1280          # las figuras, recodificadas en JPG a este ancho como mucho: unos 150 KB cada una
 CALIDAD_JPG = 85
 
-# Lo que dice cada columna, en las palabras del README y del notebook (SR-Q-02). Comprobado contra el código en S25.
+# Lo que dice cada columna, en las palabras del README y del notebook.
 RESUMEN = {
     "video": "El nombre del video en la herramienta, que es también el de su carpeta.",
     "detector": "El detector que lo procesó.",

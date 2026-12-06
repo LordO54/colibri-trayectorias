@@ -1,6 +1,5 @@
-"""Gestor de ejecuciones (contrato IC-2). Cada ejecución vive en su propia carpeta, con su procedencia, y no toca las
-anteriores (SR-F-22, RD-01). Los cálculos caros se guardan en la caché por huella (SR-F-26, RD-02). Un video que falla
-no detiene a los demás (SR-F-03). Lo usan notebooks/trayectorias.ipynb y la línea de comandos (colibri/cli.py):
+"""Las ejecuciones. Cada ejecución vive en su propia carpeta, con su procedencia, y no toca las anteriores. Los cálculos
+caros se guardan en la caché por huella. Un video que falla no detiene a los demás. Lo usan notebooks/trayectorias.ipynb y la línea de comandos (colibri/cli.py):
 
     EJECUCION = abrir_ejecucion(DETECTOR)
     RESUMEN = EJECUCION.procesar_2d(VIDEOS)
@@ -34,29 +33,29 @@ from .video import abrir, identidad
 METODOS = {"salientes": "b_salientes", "uniforme": "a_uniforme_tiempo"}
 COLUMNAS_TRAYECTORIA = ["frame", "t_s", "cx_px", "cy_px", "w_px", "h_px", "conf", "track_id", "segment_id", "es_puente"]
 COLUMNAS_RESUMEN = ["video", "detector", "duracion_s", "segmentos", "tiempo_con_ave_s", "pct_con_ave", "confianza_mediana",
-                    "listo", "puentes", "puentes_largos", "error_medio_px", "error_forma_pct"]   # la última, IC-2 1.4
+                    "listo", "puentes", "puentes_largos", "error_medio_px", "error_forma_pct"]
 COLUMNAS_CONTROL = ["video", "dif_entre_puntos", "rango_z", "ruido_vecinos", "ruido_tta", "forma_supera_ruido", "recortes",
                     "min_den"]
 
 
 def tabla_trayectoria(traj):
-    """La trayectoria como la pide SR-I-01: sus diez columnas, en su orden, y los enteros como enteros. `track_id` queda
-    vacío en los puentes, que son cuadros interpolados (IC-2, hallazgo 5)."""
+    """La trayectoria con sus diez columnas, en su orden, y los enteros como enteros. `track_id` queda vacío en los
+    puentes, que son cuadros interpolados."""
     return traj[COLUMNAS_TRAYECTORIA].astype({"frame": "int64", "segment_id": "int64", "track_id": "Int64",
                                               "es_puente": "bool"})
 
 
 def abrir_ejecucion(detector=None, forma_de_uso="notebook", salidas=None, configuracion=None, registro="instalado",
                     nombre_detector=None):
-    """Abre una ejecución nueva en <salidas>/ejecuciones/, con su procedencia en estado «abierta» (F1). Sin detector, el
+    """Abre una ejecución nueva en <salidas>/ejecuciones/, con su procedencia en estado «abierta». Sin detector, el
     de config.yaml; sin salidas, la carpeta de config.yaml; sin configuración, una copia de config.yaml. `registro` dice
-    de dónde salió el detector: «instalado», o «prueba» si viene de un registro de prueba (--registro, IC-5), con su
+    de dónde salió el detector: «instalado», o «prueba» si viene de un registro de prueba (--registro), con su
     nombre en ese catálogo."""
     return Ejecucion(detector, forma_de_uso, salidas, configuracion, registro, nombre_detector)
 
 
 def _ruta_relativa(ruta):
-    """La ruta relativa a la raíz del repositorio, con «/» (regla 8 de IC-2); si está fuera, tal como viene."""
+    """La ruta relativa a la raíz del repositorio, con «/»; si está fuera, tal como viene."""
     try:
         return Path(ruta).resolve().relative_to(RAIZ.resolve()).as_posix()
     except ValueError:
@@ -64,9 +63,8 @@ def _ruta_relativa(ruta):
 
 
 def _sistema():
-    """La versión del paquete y el commit; y si hay cambios sin commit en lo que da los resultados (H4 de S18). En la
-    imagen de contenedor no hay .git: el commit y los cambios los guardó al construirla imagen/construir.py, en
-    imagen.json (RD-10, US-09.3)."""
+    """La versión del paquete y el commit; y si hay cambios sin commit en lo que da los resultados. En la imagen de
+    contenedor no hay .git: el commit y los cambios los guardó al construirla imagen/construir.py, en imagen.json."""
     try:
         version = version_de("colibri")
     except PackageNotFoundError:
@@ -76,7 +74,7 @@ def _sistema():
         try:
             git = lambda *a: subprocess.run(["git", *a], cwd=RAIZ, capture_output=True, text=True, check=True).stdout.strip()
             commit = git("rev-parse", "HEAD")
-            cambios = bool(git("status", "--porcelain", "--", *CODIGO))     # también un módulo nuevo (H7 de S19)
+            cambios = bool(git("status", "--porcelain", "--", *CODIGO))     # también un módulo nuevo
         except (OSError, subprocess.CalledProcessError):
             commit = cambios = None
     elif (RAIZ / IMAGEN).exists():
@@ -85,7 +83,7 @@ def _sistema():
         if commit is None:
             cambios = None
     return {"version": version, "commit": commit, "cambios_sin_commit": cambios,
-            "lector": identidad()}            # el lector de video y la huella de sus cuadros (IC-2 1.3, RD-14)
+            "lector": identidad()}            # el lector de video y la huella de sus cuadros
 
 
 IMAGEN = "imagen.json"      # la procedencia de la imagen de contenedor, junto a config.yaml (imagen/construir.py)
@@ -109,7 +107,7 @@ def _carpeta_nueva(padre, base):
 
 
 class Ejecucion:
-    """Una ejecución: su carpeta, su configuración congelada al abrirla y su procedencia (IC-2). Se usa con
+    """Una ejecución: su carpeta, su configuración congelada al abrirla y su procedencia. Se usa con
     `abrir_ejecucion`."""
 
     def __init__(self, detector=None, forma_de_uso="notebook", salidas=None, configuracion=None, registro="instalado",
@@ -139,7 +137,7 @@ class Ejecucion:
 
     def procesar_2d(self, videos):
         """Detecta y sigue al ave, une los fragmentos y calcula los puntos clave de cada video. Un video que falla queda
-        anotado y no detiene a los demás (SR-F-03). Devuelve el resumen, que también queda en resumen.csv (SR-F-27)."""
+        anotado y no detiene a los demás. Devuelve el resumen, que también queda en resumen.csv."""
         self._comprobar_abierta()
         for o in getattr(videos, "omitidos", []):
             if o not in self.procedencia["omitidos"]:
@@ -172,7 +170,7 @@ class Ejecucion:
 
     @property
     def resumen(self):
-        """Una fila por video, siempre con las columnas de SR-F-27."""
+        """Una fila por video, siempre con las mismas columnas."""
         return pd.DataFrame(self._resumen).reindex(columns=COLUMNAS_RESUMEN)
 
     def _procesar_2d(self, nombre, v, entrada):
@@ -183,7 +181,7 @@ class Ejecucion:
         # Detecciones: de la caché si salen del mismo video, detector, seguimiento y librerías; si no, se calculan
         clave_det = {"video": entrada["huella"], "detector": self.procedencia["detector"]["huella"], "seguimiento": seg,
                      "entorno": {"ultralytics": version_de("ultralytics"), "torch": version_de("torch"),
-                                 "lector": identidad()}}     # otros cuadros, otras detecciones (IC-2 1.3)
+                                 "lector": identidad()}}     # otros cuadros, otras detecciones
         carpeta = self.cache.buscar("detecciones", clave_det)
         if carpeta is None:
             calculadas = []
@@ -236,8 +234,8 @@ class Ejecucion:
             fr = video.cuadro(int(traj.frame.median()))
         lamina_fondo(sp, r, cv2.cvtColor(fr, cv2.COLOR_BGR2RGB), W, H, f"{nombre} | {METHODS[metodo]} | {len(r['gaps'])} huecos | error medio {r['e_mean']:.0f} px", d / "puntos_sobre_video.png")
         lamina_trazo(r, d / "puntos.png")
-        cuadro_con_rejilla(nombre, v, self.carpeta, d / "rejilla.jpg")    # para escribir sus regiones (SR-F-16, IC-5)
-        # El error de forma en % de la diagonal de la trayectoria suavizada, como lo define 03 §6 (SR-P-05, IC-2 1.4)
+        cuadro_con_rejilla(nombre, v, self.carpeta, d / "rejilla.jpg")    # para escribir sus regiones
+        # El error de forma: el error medio entre la curva y la trayectoria suavizada, en % de la diagonal de esta
         fila.update(error_medio_px=round(r["e_mean"], 1), listo=True,
                     error_forma_pct=round(100 * r["e_mean"] / r["size"], 2) if r["size"] > 0 else None)
         return fila
@@ -247,9 +245,9 @@ class Ejecucion:
     def procesar_3d(self, videos, regiones):
         """Estima la profundidad relativa de los videos procesados que tienen regiones y la lee en sus puntos clave.
         regiones: {nombre: {"flor": rectángulo, "fondo": rectángulo}}, con rectángulos (x0, y0, x1, y1) de 0 a 1.
-        Devuelve el control de señal frente a ruido (SR-F-18), que también queda en control_3d.csv."""
+        Devuelve el control de señal frente a ruido, que también queda en control_3d.csv."""
         self._comprobar_abierta()
-        regiones = comprobar_regiones(regiones or {})     # antes de calcular nada (US-10.3, DR-1; SR-F-28)
+        regiones = comprobar_regiones(regiones or {})     # antes de calcular nada
         procesados = [x["nombre"] for x in self.procedencia["videos"] if x["estado"] == "procesado"]
         sin_regiones = [n for n in procesados if n not in regiones]
         if sin_regiones:
@@ -261,7 +259,7 @@ class Ejecucion:
         for n in con:
             if self._video(n)["regiones"] is not None:
                 raise ValueError(f"{n} ya tiene profundidad en esta ejecución. Para otras regiones, abre otra ejecución.")
-        for n in con:                  # las regiones que se usan, dibujadas sobre la rejilla (C8, S25-13)
+        for n in con:                  # las regiones que se usan, dibujadas sobre la rejilla
             cuadro_con_rejilla(n, con[n], self.carpeta, self.carpeta / n / "regiones.jpg", regiones=regiones[n])
         if not con:
             return self.control
@@ -272,7 +270,7 @@ class Ejecucion:
                       "entorno": {"torch": version_de("torch"), "lector": identidad()}} for n in con}
         carpetas = {n: self.cache.buscar("profundidad", c) for n, c in claves.items()}
         faltan = [n for n, c in carpetas.items() if c is None]
-        if faltan and not hay_gpu():   # sin GPU no se calculan mapas; los que ya están en la caché sí se usan (IC-5)
+        if faltan and not hay_gpu():   # sin GPU no se calculan mapas; los que ya están en la caché sí se usan
             for n in faltan:
                 self.avisar(n, "profundidad_sin_gpu", (
                     "No hay una GPU disponible, así que este video se queda sin profundidad; su 2D está completa. Para "
@@ -308,7 +306,7 @@ class Ejecucion:
             if entrada["tamano_profundidad"] < max(prof["tamanos"]):
                 self.procedencia["avisos"].append(dict(video=n, tipo="resolucion_reducida", mensaje=(
                     f"La profundidad no cupo en la memoria de la GPU a {max(prof['tamanos'])} px y se calculó a "
-                    f"{entrada['tamano_profundidad']} px. Compara solo resultados con la misma resolución (SR-F-29).")))
+                    f"{entrada['tamano_profundidad']} px. Compara solo resultados con la misma resolución.")))
             self.procedencia["profundidad"] = {"modelo": Path(prof["checkpoint"]).stem, **modelo}
         if self._control:
             self._escribir_csv("control_3d.csv", self.control)
@@ -321,7 +319,7 @@ class Ejecucion:
 
     def _procesar_3d(self, nombre, v, regiones, carpeta_mapas):
         d = self.carpeta / nombre; t = pd.read_csv(d / "trayectoria.csv").set_index("frame")
-        cap = abrir(v["path"]); W, H = v["ancho"], v["alto"]       # el lector de video (A-15)
+        cap = abrir(v["path"]); W, H = v["ancho"], v["alto"]       # el lector de video
         try:
             bg = background(cap, v["frames"]); be = make_backend("vda", "vda-small", None, (H, W), cache_dir=carpeta_mapas)
             rr, ff = regiones["flor"], regiones["fondo"]
@@ -345,13 +343,13 @@ class Ejecucion:
     # --- Cerrar ------------------------------------------------------------------------------------------------------
 
     def cerrar(self):
-        """Cierra la ejecución: desde aquí no se modifica (SR-F-22). Cerrarla otra vez no hace nada."""
+        """Cierra la ejecución: desde aquí no se modifica. Cerrarla otra vez no hace nada."""
         if self.procedencia["estado"] == "cerrada":
             print(f"La ejecución ya estaba cerrada: {self.carpeta}")
             return
         self.procedencia.update(estado="cerrada", fin=ahora())
         self._guardar_procedencia()
-        try:                           # todo en una página (SR-F-33, US-10.4); es para mirar, así que no detiene el cierre
+        try:                           # todo en una página; es para mirar, así que no detiene el cierre
             print(f"Informe, para abrir en el navegador: {escribir_informe(self.carpeta)}")
         except Exception as e:
             print(f"! No se pudo escribir el informe ({type(e).__name__}: {e}). Los resultados de la ejecución están "
@@ -361,14 +359,14 @@ class Ejecucion:
     def _comprobar_abierta(self):
         if self.procedencia["estado"] == "cerrada":
             raise RuntimeError(
-                f"La ejecución {self.carpeta.name} está cerrada, y una ejecución cerrada no se modifica (SR-F-22). Para "
+                f"La ejecución {self.carpeta.name} está cerrada, y una ejecución cerrada no se modifica. Para "
                 "volver a procesar, ejecuta otra vez desde la sección 2: se abre una ejecución nueva, y lo ya calculado "
                 "sale de la caché.")
 
     # --- Lo demás ----------------------------------------------------------------------------------------------------
 
     def avisar(self, video, tipo, mensaje):
-        """Añade un aviso a la procedencia (IC-2): `video` es su nombre, o None si el aviso es de toda la ejecución."""
+        """Añade un aviso a la procedencia: `video` es su nombre, o None si el aviso es de toda la ejecución."""
         self._comprobar_abierta()
         self.procedencia["avisos"].append(dict(video=video, tipo=tipo, mensaje=mensaje))
         self._guardar_procedencia()
@@ -377,7 +375,7 @@ class Ejecucion:
         return next((x for x in self.procedencia["videos"] if x["nombre"] == nombre), None)
 
     def _huella(self, ruta):
-        """La huella de un video, calculada una vez por ejecución (IC-2)."""
+        """La huella de un video, calculada una vez por ejecución."""
         ruta = str(Path(ruta).resolve())
         if ruta not in self._huellas:
             self._huellas[ruta] = huella_archivo(ruta)

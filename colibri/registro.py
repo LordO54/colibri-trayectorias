@@ -3,9 +3,9 @@
 La herramienta solo usa detectores publicados, cada uno con su ficha. Lo publicado es lo que hay en
 `modelos/<nombre>/best.pt`.
 
-Un **registro de prueba** es una carpeta con su `catalogo.json`, los pesos y la ficha de cada detector. Sirve para probar
-un detector nuevo con la misma herramienta que se va a usar, antes de publicarlo, sin cargar pesos sueltos: la orden
-sigue su regla de siempre, detectores solo de un registro y con su huella comprobada (`--registro`).
+Un **registro de prueba** es una carpeta con su `catalogo.json`, los pesos y la ficha de cada detector. Sirve para
+probar un detector nuevo con la misma herramienta que se va a usar, antes de publicarlo, sin cargar pesos sueltos: la
+orden sigue su regla de siempre, detectores solo de un registro y con su huella comprobada (`--registro`).
 
 Este módulo es ligero a propósito: no importa OpenCV ni PyTorch, para que `colibri detectores` responda enseguida.
 """
@@ -47,9 +47,9 @@ def leer_catalogo(carpeta):
                               f"\"{CONTRATO}\".")
     version = catalogo.get("version")
     if not isinstance(version, str) or version.split(".")[0] != MAYOR:
-        raise ErrorDeRegistro(f"El catálogo de {carpeta} es de otra versión del formato ({version}), y esta versión de la "
-                              f"herramienta lee la {MAYOR}. Actualiza la herramienta, o arma el registro con la "
-                              f"versión {VERSION}.")
+        raise ErrorDeRegistro(f"El catálogo de {carpeta} es de otra versión del formato ({version}), y esta versión "
+                              f"de la herramienta lee la {MAYOR}. Actualiza la herramienta, o arma el registro con "
+                              f"la versión {VERSION}.")
     return catalogo
 
 

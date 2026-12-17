@@ -1,5 +1,6 @@
 """Las ejecuciones. Cada ejecución vive en su propia carpeta, con su procedencia, y no toca las anteriores. Los cálculos
-caros se guardan en la caché por huella. Un video que falla no detiene a los demás. Lo usan notebooks/trayectorias.ipynb y la línea de comandos (colibri/cli.py):
+caros se guardan en la caché por huella. Un video que falla no detiene a los demás. Lo usan notebooks/trayectorias.ipynb
+y la línea de comandos (colibri/cli.py):
 
     EJECUCION = abrir_ejecucion(DETECTOR)
     RESUMEN = EJECUCION.procesar_2d(VIDEOS)
@@ -21,10 +22,12 @@ import pandas as pd
 
 from .cache import CONTRATO, VERSION, Cache, ahora, huella_objeto
 from .config import CARPETAS, CFG, RAIZ
-from .flujo import _nombre_detector, cuadro_con_rejilla, huella_archivo, preparar_modelo_profundidad
+from .flujo import (_nombre_detector, cuadro_con_rejilla, huella_archivo, modelo_de_profundidad,
+                    preparar_modelo_profundidad)
 from .informe import escribir_informe
-from .profundidad import (background, cargar_vda, control_ruido, figura_3d, hay_gpu, leer_puntos_z, liberar_memoria,
-                          make_backend, mapas_video, rect_px, tira_puntos)
+from .profundidad import (LIBRERIAS, background, cargar_modelo, control_ruido, cuadros_necesarios, figura_3d,
+                          hay_gpu, leer_puntos_z, liberar_memoria, make_backend, mapas_cuadros, mapas_video,
+                          rect_px, tira_puntos)
 from .puntos import METHODS, lamina_fondo, lamina_trazo, puntos_clave, tabla_puntos
 from .regiones import comprobar_regiones
 from .seguimiento import PARAMETROS_CORTES, bridges, cortes_de_escena, draw, escribir_tracker, track_video, union_tuned
@@ -32,10 +35,10 @@ from .video import abrir, identidad
 
 METODOS = {"salientes": "b_salientes", "uniforme": "a_uniforme_tiempo"}
 COLUMNAS_TRAYECTORIA = ["frame", "t_s", "cx_px", "cy_px", "w_px", "h_px", "conf", "track_id", "segment_id", "es_puente"]
-COLUMNAS_RESUMEN = ["video", "detector", "duracion_s", "segmentos", "tiempo_con_ave_s", "pct_con_ave", "confianza_mediana",
-                    "listo", "puentes", "puentes_largos", "error_medio_px", "error_forma_pct"]
-COLUMNAS_CONTROL = ["video", "dif_entre_puntos", "rango_z", "ruido_vecinos", "ruido_tta", "forma_supera_ruido", "recortes",
-                    "min_den"]
+COLUMNAS_RESUMEN = ["video", "detector", "duracion_s", "segmentos", "tiempo_con_ave_s", "pct_con_ave",
+                    "confianza_mediana", "listo", "puentes", "puentes_largos", "error_medio_px", "error_forma_pct"]
+COLUMNAS_CONTROL = ["video", "dif_entre_puntos", "rango_z", "ruido_vecinos", "ruido_tta", "forma_supera_ruido",
+                    "recortes", "min_den"]
 
 
 def tabla_trayectoria(traj):
@@ -72,7 +75,8 @@ def _sistema():
     commit = cambios = None
     if (RAIZ / ".git").exists():
         try:
-            git = lambda *a: subprocess.run(["git", *a], cwd=RAIZ, capture_output=True, text=True, check=True).stdout.strip()
+            def git(*a):
+                return subprocess.run(["git", *a], cwd=RAIZ, capture_output=True, text=True, check=True).stdout.strip()
             commit = git("rev-parse", "HEAD")
             cambios = bool(git("status", "--porcelain", "--", *CODIGO))     # también un módulo nuevo
         except (OSError, subprocess.CalledProcessError):
@@ -104,6 +108,27 @@ def _carpeta_nueva(padre, base):
             return carpeta
         except FileExistsError:
             continue
+
+
+def _version_del_modelo(nombre, m):
+    """Lo que identifica la versión de un modelo de profundidad: su nombre, el commit de su código, si lo trae, y la
+    huella de cada archivo de sus pesos."""
+    return {"nombre": nombre, "commit": (m.get("codigo") or {}).get("commit"),
+            "pesos": [w["huella"] for w in m["pesos"]]}
+
+
+def _escritor_de_mapas(cargado, m, path, cuadros, nombre):
+    """La función que escribe los mapas de un video en la carpeta temporal de su entrada de la caché: el video entero
+    con un modelo de video, o solo `cuadros` (originales, volteados) con uno de imagen. Deja la resolución en
+    info.json."""
+    def escribir(tmp):
+        if m["tipo"] == "video":
+            return mapas_video(cargado, path, tmp, m["tamanos"], nombre)
+        mapas_cuadros(cargado, path, *cuadros, tmp, nombre)
+        (Path(tmp) / "info.json").write_text(json.dumps(dict(modelo=m["nombre"], tamano=m["tamanos"][0])),
+                                             encoding="utf-8")
+        return m["tamanos"][0]
+    return escribir
 
 
 class Ejecucion:
@@ -150,8 +175,9 @@ class Ejecucion:
             except OSError as e:
                 self._omitir(Path(v["path"]).name, f"No se pudo leer el archivo: {e}.")
                 continue
-            entrada = dict(nombre=nombre, archivo=Path(v["path"]).name, huella=huella, fps=v["fps"], cuadros=v["frames"],
-                           ancho=v["ancho"], alto=v["alto"], estado="procesado", mensaje=None, regiones=None,
+            entrada = dict(nombre=nombre, archivo=Path(v["path"]).name, huella=huella, fps=v["fps"],
+                           cuadros=v["frames"], ancho=v["ancho"], alto=v["alto"], estado="procesado", mensaje=None,
+                           regiones=None,
                            tamano_profundidad=None, cache=dict(detecciones=None, cortes=None, profundidad=None),
                            tiempos_2d=None)
             try:
@@ -207,14 +233,17 @@ class Ejecucion:
         clave_cortes = {"video": entrada["huella"], "parametros": PARAMETROS_CORTES,
                         "entorno": {"opencv": cv2.__version__, "lector": identidad()}}   # los histogramas, con OpenCV
         carpeta = self.cache.buscar("cortes", clave_cortes) or self.cache.guardar(
-            "cortes", clave_cortes, lambda tmp: (tmp / "cortes.json").write_text(json.dumps(cortes_de_escena(v["path"]))))
+            "cortes", clave_cortes,
+            lambda tmp: (tmp / "cortes.json").write_text(json.dumps(cortes_de_escena(v["path"]))))
         cortes = json.loads((carpeta / "cortes.json").read_text())
         entrada["cache"]["cortes"] = carpeta.name
 
         traj = union_tuned(tr, u["hueco_max_s"], u["distancia_max"], cortes).copy()
         traj["es_puente"] = traj.interpolado.astype(bool)
-        fila = dict(video=nombre, detector=self.procedencia["detector"]["nombre"], duracion_s=round(v["frames"] / fps, 1),
-                    segmentos=int(traj.segment_id.nunique()) if len(traj) else 0, tiempo_con_ave_s=round(len(traj) / fps, 1),
+        fila = dict(video=nombre, detector=self.procedencia["detector"]["nombre"],
+                    duracion_s=round(v["frames"] / fps, 1),
+                    segmentos=int(traj.segment_id.nunique()) if len(traj) else 0,
+                    tiempo_con_ave_s=round(len(traj) / fps, 1),
                     pct_con_ave=round(100 * len(traj) / max(v["frames"], 1), 1),
                     confianza_mediana=round(float(tr.conf.median()), 3) if len(tr) else None, listo=False)
         if len(traj) < n_puntos:
@@ -227,12 +256,16 @@ class Ejecucion:
         traj = traj.sort_values("frame").reset_index(drop=True)
         tabla_trayectoria(traj).to_csv(d / "trayectoria.csv", index=False)
         br, largos = bridges(traj, W, H); fila.update(puentes=len(br), puentes_largos=largos)
-        draw(v["path"], traj, pd.DataFrame(dict(boxes=[])), f"{nombre} | {fila['segmentos']} segmentos | {fila['pct_con_ave']} % de cuadros con ave", d / "trayectoria.png")
+        draw(v["path"], traj, pd.DataFrame(dict(boxes=[])),
+             f"{nombre} | {fila['segmentos']} segmentos | {fila['pct_con_ave']} % de cuadros con ave",
+             d / "trayectoria.png")
         sp = puntos_clave(traj, fps, n_puntos); r = sp["metodos"][metodo]
         tabla_puntos(r, W, H).to_csv(d / "puntos.csv", index=False)
         with abrir(v["path"]) as video:
             fr = video.cuadro(int(traj.frame.median()))
-        lamina_fondo(sp, r, cv2.cvtColor(fr, cv2.COLOR_BGR2RGB), W, H, f"{nombre} | {METHODS[metodo]} | {len(r['gaps'])} huecos | error medio {r['e_mean']:.0f} px", d / "puntos_sobre_video.png")
+        lamina_fondo(sp, r, cv2.cvtColor(fr, cv2.COLOR_BGR2RGB), W, H,
+                     f"{nombre} | {METHODS[metodo]} | {len(r['gaps'])} huecos | error medio {r['e_mean']:.0f} px",
+                     d / "puntos_sobre_video.png")
         lamina_trazo(r, d / "puntos.png")
         cuadro_con_rejilla(nombre, v, self.carpeta, d / "rejilla.jpg")    # para escribir sus regiones
         # El error de forma: el error medio entre la curva y la trayectoria suavizada, en % de la diagonal de esta
@@ -242,11 +275,19 @@ class Ejecucion:
 
     # --- La 3D -------------------------------------------------------------------------------------------------------
 
-    def procesar_3d(self, videos, regiones):
+    def procesar_3d(self, videos, regiones, modelo=None):
         """Estima la profundidad relativa de los videos procesados que tienen regiones y la lee en sus puntos clave.
         regiones: {nombre: {"flor": rectángulo, "fondo": rectángulo}}, con rectángulos (x0, y0, x1, y1) de 0 a 1.
+        modelo: el modelo de profundidad, por su nombre en `profundidad.modelos` de la configuración; sin él, el de
+        `profundidad.modelo`. Los tres son experimentales, y una ejecución usa uno solo.
         Devuelve el control de señal frente a ruido, que también queda en control_3d.csv."""
         self._comprobar_abierta()
+        prof = self.cfg["profundidad"]
+        nombre_modelo, m = modelo_de_profundidad(prof, modelo)        # antes de calcular nada
+        usado = self.procedencia["profundidad"]
+        if usado is not None and usado["modelo"] != nombre_modelo:
+            raise ValueError(f"Esta ejecución ya tiene profundidad calculada con {usado['nombre']}. Para usar "
+                             f"{m['nombre']}, abre otra ejecución: así cada una dice con qué modelo se calculó.")
         regiones = comprobar_regiones(regiones or {})     # antes de calcular nada
         procesados = [x["nombre"] for x in self.procedencia["videos"] if x["estado"] == "procesado"]
         sin_regiones = [n for n in procesados if n not in regiones]
@@ -258,16 +299,25 @@ class Ejecucion:
         con = {n: videos[n] for n in procesados if n in regiones}
         for n in con:
             if self._video(n)["regiones"] is not None:
-                raise ValueError(f"{n} ya tiene profundidad en esta ejecución. Para otras regiones, abre otra ejecución.")
+                raise ValueError(f"{n} ya tiene profundidad en esta ejecución. Para otras regiones, abre otra "
+                                 "ejecución.")
         for n in con:                  # las regiones que se usan, dibujadas sobre la rejilla
             cuadro_con_rejilla(n, con[n], self.carpeta, self.carpeta / n / "regiones.jpg", regiones=regiones[n])
         if not con:
             return self.control
 
-        prof = self.cfg["profundidad"]
-        modelo = {"commit": prof["commit"], "huella_checkpoint": prof["huella_checkpoint"]}
-        claves = {n: {"video": self._video(n)["huella"], "modelo": modelo, "tamanos": list(prof["tamanos"]),
-                      "entorno": {"torch": version_de("torch"), "lector": identidad()}} for n in con}
+        version = _version_del_modelo(nombre_modelo, m)
+        entorno = {lib: version_de(lib) for lib in LIBRERIAS[nombre_modelo]} | {"lector": identidad()}
+        claves, cuadros = {}, {}
+        for n in con:
+            claves[n] = {"video": self._video(n)["huella"], "modelo": version, "tamanos": list(m["tamanos"]),
+                         "entorno": entorno}
+            if m["tipo"] == "imagen":  # solo los cuadros que se leen: los puntos clave y sus vecinos
+                d = self.carpeta / n
+                orig, flip = cuadros_necesarios(pd.read_csv(d / "puntos.csv"),
+                                                pd.read_csv(d / "trayectoria.csv").set_index("frame"))
+                cuadros[n] = (orig, flip)
+                claves[n]["cuadros"] = {"orig": orig, "flip": flip}
         carpetas = {n: self.cache.buscar("profundidad", c) for n, c in claves.items()}
         faltan = [n for n, c in carpetas.items() if c is None]
         if faltan and not hay_gpu():   # sin GPU no se calculan mapas; los que ya están en la caché sí se usan
@@ -277,37 +327,49 @@ class Ejecucion:
                     "la 3D, usa un equipo con GPU NVIDIA o, con la imagen, añade --gpus all a docker run."))
             print(f"Sin GPU: {len(faltan)} video(s) se quedan sin profundidad; su 2D está completa.")
             faltan = []
-        if faltan:                     # si el modelo no se puede preparar, el error sale aquí y la ejecución sigue abierta
-            repo, ckpt = preparar_modelo_profundidad(prof)
-            vda = cargar_vda(repo, ckpt)
+        # si el modelo no se puede preparar, el error sale aquí y la ejecución sigue abierta
+        if faltan:
+            listo = preparar_modelo_profundidad(prof, nombre_modelo)
+            cargado = cargar_modelo(nombre_modelo, m, listo)
             try:
                 for n in faltan:
                     try:
-                        carpetas[n] = self.cache.guardar("profundidad", claves[n], lambda tmp: mapas_video(
-                            vda, con[n]["path"], tmp, prof["tamanos"], n))
+                        carpetas[n] = self.cache.guardar("profundidad", claves[n], _escritor_de_mapas(
+                            cargado, m, con[n]["path"], cuadros.get(n), n))
                     except Exception as e:
                         self._fallo_3d(n, e, regiones[n])
             finally:
-                del vda
+                del cargado
                 liberar_memoria()
 
+        etiqueta = (f"{m['nombre']}, experimental: no está demostrado si el ave está delante o detrás de la flor")
         for n, v in con.items():
             if carpetas.get(n) is None:
                 continue
             entrada = self._video(n)      # antes de leer la profundidad: si falla, la procedencia dice con qué (DR-1)
             entrada["regiones"] = {k: list(regiones[n][k]) for k in ("flor", "fondo")}
-            entrada["tamano_profundidad"] = json.loads((carpetas[n] / "info.json").read_text(encoding="utf-8"))["tamano"]
+            entrada["tamano_profundidad"] = json.loads(
+                (carpetas[n] / "info.json").read_text(encoding="utf-8"))["tamano"]
             entrada["cache"]["profundidad"] = carpetas[n].name
             try:
-                self._control.append(self._procesar_3d(n, v, regiones[n], carpetas[n]))
+                self._control.append(self._procesar_3d(n, v, regiones[n], carpetas[n], m, etiqueta))
             except Exception as e:
                 self._fallo_3d(n, e)
                 continue
-            if entrada["tamano_profundidad"] < max(prof["tamanos"]):
+            if entrada["tamano_profundidad"] < max(m["tamanos"]):
                 self.procedencia["avisos"].append(dict(video=n, tipo="resolucion_reducida", mensaje=(
-                    f"La profundidad no cupo en la memoria de la GPU a {max(prof['tamanos'])} px y se calculó a "
+                    f"La profundidad no cupo en la memoria de la GPU a {max(m['tamanos'])} px y se calculó a "
                     f"{entrada['tamano_profundidad']} px. Compara solo resultados con la misma resolución.")))
-            self.procedencia["profundidad"] = {"modelo": Path(prof["checkpoint"]).stem, **modelo}
+            if self.procedencia["profundidad"] is None:
+                self.procedencia["profundidad"] = {"modelo": nombre_modelo, "nombre": m["nombre"],
+                                                   "experimental": True, "commit": version["commit"],
+                                                   "huella_checkpoint": version["pesos"][-1]}
+                self.procedencia["avisos"].append(dict(video=None, tipo="profundidad_experimental", mensaje=(
+                    f"La profundidad de esta ejecución la calculó {m['nombre']}, un modelo experimental: no está "
+                    "demostrado si el ave está delante o detrás de la flor. Tómala como una exploración, no como una "
+                    "medida.")))
+                print(f"! La profundidad es experimental ({m['nombre']}): no está demostrado si el ave está delante o "
+                      "detrás de la flor.")
         if self._control:
             self._escribir_csv("control_3d.csv", self.control)
         self._guardar_procedencia()
@@ -317,16 +379,17 @@ class Ejecucion:
     def control(self):
         return pd.DataFrame(self._control).reindex(columns=COLUMNAS_CONTROL)
 
-    def _procesar_3d(self, nombre, v, regiones, carpeta_mapas):
+    def _procesar_3d(self, nombre, v, regiones, carpeta_mapas, m, etiqueta):
         d = self.carpeta / nombre; t = pd.read_csv(d / "trayectoria.csv").set_index("frame")
         cap = abrir(v["path"]); W, H = v["ancho"], v["alto"]       # el lector de video
+        tipo = "vda" if m["tipo"] == "video" else "por_cuadro"
         try:
-            bg = background(cap, v["frames"]); be = make_backend("vda", "vda-small", None, (H, W), cache_dir=carpeta_mapas)
+            bg = background(cap, v["frames"]); be = make_backend(tipo, None, None, (H, W), cache_dir=carpeta_mapas)
             rr, ff = regiones["flor"], regiones["fondo"]
             D = leer_puntos_z(pd.read_csv(d / "puntos.csv"), t, cap, be, bg, rect_px(rr, W, H), rect_px(ff, W, H), W, H)
             D.drop(columns=["box"]).to_csv(d / "puntos_3d.csv", index=False)
-            figura_3d(D, nombre, rr, "flor", H / W, d / "trayectoria_3d")
-            tira_puntos(D, cap, rr, W, H, d / "revision_3d.jpg")
+            figura_3d(D, f"{nombre} · {etiqueta}", rr, "flor", H / W, d / "trayectoria_3d")
+            tira_puntos(D, cap, rr, W, H, d / "revision_3d.jpg", titulo=etiqueta)
         finally:
             cap.close()
         return dict(video=nombre, **control_ruido(D))
@@ -360,8 +423,8 @@ class Ejecucion:
         if self.procedencia["estado"] == "cerrada":
             raise RuntimeError(
                 f"La ejecución {self.carpeta.name} está cerrada, y una ejecución cerrada no se modifica. Para "
-                "volver a procesar, ejecuta otra vez desde la sección 2: se abre una ejecución nueva, y lo ya calculado "
-                "sale de la caché.")
+                "volver a procesar, ejecuta otra vez desde la sección 2: se abre una ejecución nueva, y lo ya "
+                "calculado sale de la caché.")
 
     # --- Lo demás ----------------------------------------------------------------------------------------------------
 

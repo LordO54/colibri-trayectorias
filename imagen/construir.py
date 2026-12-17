@@ -71,7 +71,8 @@ def main(argv=None):
                             capture_output=True, text=True, encoding="utf-8", check=True).stdout.strip()
     from colibri.video import identidad
     print(f"lector de video: {lector} en la imagen; {identidad()['huella_cuadros']} en este equipo")
-    bien = version.startswith(f"colibri {arg['VERSION']}") and f"* {arg['DETECTOR']}  {arg['HUELLA_DETECTOR']}" in detectores
+    bien = (version.startswith(f"colibri {arg['VERSION']}")
+            and f"* {arg['DETECTOR']}  {arg['HUELLA_DETECTOR']}" in detectores)
     bien = bien and lector == identidad()["huella_cuadros"]
     print("✓ la prueba de humo pasa" if bien else "✗ la prueba de humo no pasa")
     return 0 if bien else 1

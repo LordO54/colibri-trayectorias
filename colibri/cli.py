@@ -2,7 +2,8 @@
 contenedor, con las regiones de flor y fondo en un archivo:
 
     colibri procesar ENTRADA... [--regiones ARCHIVO] [--detector NOMBRE] [--salida CARPETA] [--config ARCHIVO]
-                                [--metodo salientes|uniforme] [--puntos N] [--sin-profundidad]
+                                [--metodo salientes|uniforme] [--puntos N] [--profundidad MODELO]
+                                [--sin-profundidad]
     colibri detectores
     colibri --version
 
@@ -12,7 +13,8 @@ código 2, para que otro programa la encuentre sin interpretar los mensajes. Los
 salida estándar, en español y en UTF-8.
 
 Lo pesado (OpenCV, matplotlib, PyTorch) se importa solo para `procesar`, así que `--version` y `detectores` responden
-enseguida. Y la orden dibuja sin ventana: fuera de Jupyter, `plt.show()` abriría una y esperaría a que alguien la cerrara.
+enseguida. Y la orden dibuja sin ventana: fuera de Jupyter, `plt.show()` abriría una y esperaría a que alguien la
+cerrara.
 
 `--registro CARPETA`, que no sale en la ayuda, usa un registro de prueba: sirve para probar un detector nuevo antes de
 publicarlo (colibri.registro).
@@ -40,6 +42,8 @@ NOMBRE_VIDEO = re.compile(r"[a-z0-9_]{1,48}")
 SECCIONES = ("carpetas", "detector", "seguimiento", "union", "puntos", "profundidad")
 DATOS = "COLIBRI_DATOS"          # en la imagen: la carpeta donde se monta la del analista (Dockerfile)
 
+SOLO_2D = " Si solo quieres el recorrido en 2D, añade --sin-profundidad."
+
 EJEMPLO_REGIONES = """regiones:
   nombre_del_video:       # el que imprime la orden, y el de su carpeta
     flor: [x0, y0, x1, y1]    # la referencia cercana, en fracciones del cuadro (de 0 a 1)
@@ -51,6 +55,9 @@ AYUDA = f"""Ejemplos:
       rejilla de 0 a 1 (rejilla.jpg), para escribir sus regiones.
   colibri procesar videos --regiones regiones.yaml
       Otra ejecución: la 2D sale de la caché, y la 3D se calcula para los videos que tienen regiones.
+  colibri procesar videos --regiones regiones.yaml --profundidad da3-mono-large
+      La 3D con otro modelo de profundidad. Los tres son experimentales: no está demostrado que acierten si
+      el ave está delante o detrás de la flor.
   colibri detectores
       Los detectores publicados, con el vigente marcado.
 
@@ -59,7 +66,8 @@ El archivo de regiones:
 
 En la imagen de contenedor, monta tu carpeta en /datos y pasa tu zona horaria, para que cada ejecución
 se nombre con tu hora (sin TZ, la imagen usa UTC):
-  docker run --rm --gpus all -e TZ=America/Bogota -v "C:\\mis_colibries:/datos" <imagen> procesar videos --regiones regiones.yaml"""
+  docker run --rm --gpus all -e TZ=America/Bogota -v "C:\\mis_colibries:/datos" <imagen> procesar videos \
+--regiones regiones.yaml"""
 
 
 class ErrorDeUso(Exception):
@@ -88,8 +96,8 @@ def leer_regiones(ruta):
         raise ErrorDeUso(f"{ruta} no es un archivo de regiones: tiene que empezar por la línea «regiones:». Compáralo "
                          "con el ejemplo de colibri procesar --help.")
     if "contrato" in datos and datos["contrato"] != CONTRATO_REGIONES:
-        raise ErrorDeUso(f"{ruta} no es un archivo de regiones: su línea «contrato» dice «{datos['contrato']}». Bórrala, "
-                         "o compara el archivo con el ejemplo de colibri procesar --help.")
+        raise ErrorDeUso(f"{ruta} no es un archivo de regiones: su línea «contrato» dice «{datos['contrato']}». "
+                         "Bórrala, o compara el archivo con el ejemplo de colibri procesar --help.")
     version = datos.get("version", VERSION_REGIONES)
     if not isinstance(version, str):
         raise ErrorDeUso(f"En {ruta}, la versión va entre comillas: version: \"1.0\". Sin ellas, YAML la lee como un "
@@ -198,6 +206,12 @@ def _procesar(args):
         if args.puntos < 2:
             raise ErrorDeUso(f"--puntos tiene que ser 2 o más, no {args.puntos}.")
         cfg["puntos"]["n"] = args.puntos
+    hay_3d = bool(args.regiones) and not args.sin_profundidad
+    if args.profundidad or hay_3d:           # la 2D no depende de la 3D: sin ella, esta sección no se mira
+        try:
+            cfg["profundidad"]["modelo"] = config.modelo_de_profundidad(cfg["profundidad"], args.profundidad)[0]
+        except ValueError as e:
+            raise ErrorDeUso(f"{e}{SOLO_2D if hay_3d else ''}") from None
     regiones = leer_regiones(args.regiones) if args.regiones else {}
     ruta_detector, nombre_detector, origen = _detector(cfg, args)
     datos = os.environ.get(DATOS)
@@ -253,8 +267,8 @@ def _resumen(e, videos, hubo_regiones):
         print(f"✗ {o['archivo']}: {o['mensaje']}")
     procesados = [v["nombre"] for v in p["videos"] if v["estado"] == "procesado"]
     if procesados and not hubo_regiones:
-        print("\nPara la profundidad, mira el cuadro con rejilla de cada video (rejilla.jpg, en su carpeta) y escribe un "
-              "archivo de regiones como este; después, vuelve a procesar con --regiones:")
+        print("\nPara la profundidad, mira el cuadro con rejilla de cada video (rejilla.jpg, en su carpeta) y escribe "
+              "un archivo de regiones como este; después, vuelve a procesar con --regiones:")
         print("regiones:")
         for n in procesados:
             print(f"  {n}:\n    flor: [x0, y0, x1, y1]\n    fondo: [x0, y0, x1, y1]")
@@ -340,13 +354,18 @@ def analizador():
     pr.add_argument("--regiones", metavar="ARCHIVO", help="el archivo de regiones; sin él, solo la 2D")
     pr.add_argument("--detector", metavar="NOMBRE", help="un detector publicado (colibri detectores); por defecto, el "
                                                          "vigente")
-    pr.add_argument("--salida", metavar="CARPETA", help="la carpeta de salidas: la ejecución va en CARPETA/ejecuciones/ "
-                                                        "y la caché en CARPETA/_cache/; por defecto, la de config.yaml")
+    pr.add_argument("--salida", metavar="CARPETA", help="la carpeta de salidas: la ejecución va en "
+                                                        "CARPETA/ejecuciones/ y la caché en CARPETA/_cache/; por "
+                                                        "defecto, la de config.yaml")
     pr.add_argument("--config", metavar="ARCHIVO", help="otro archivo de configuración; por defecto, config.yaml")
     pr.add_argument("--metodo", choices=("salientes", "uniforme"), help="cómo se eligen los puntos clave")
     pr.add_argument("--puntos", type=int, metavar="N", help="cuántos puntos clave por video (7 en config.yaml)")
+    prof = config.CFG["profundidad"] or {}   # con el config.yaml de una versión anterior, sin lista de modelos
+    modelos = f": {', '.join(prof['modelos'])}; por defecto, {prof.get('modelo')}" if prof.get("modelos") else ""
+    pr.add_argument("--profundidad", metavar="MODELO", help=f"el modelo de la profundidad, experimental{modelos}")
     pr.add_argument("--sin-profundidad", action="store_true", help="solo la 2D, aunque haya regiones")
-    pr.add_argument("--registro", metavar="CARPETA", help=argparse.SUPPRESS)      # un registro de prueba (colibri.registro)
+    # --registro: un registro de prueba (colibri.registro)
+    pr.add_argument("--registro", metavar="CARPETA", help=argparse.SUPPRESS)
     de = ordenes.add_parser("detectores", help="lista los detectores publicados y marca el vigente", color=False)
     de.add_argument("--registro", metavar="CARPETA", help=argparse.SUPPRESS)
     return p

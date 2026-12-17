@@ -10,7 +10,8 @@ cuadros: lo usan la detección, los cortes de escena, la profundidad y las figur
 Por qué así. De un archivo a un cuadro hay tres pasos: separar los paquetes del contenedor,
 decodificarlos a YUV y convertir el YUV a BGR. Los dos primeros los fija la norma de cada códec, y dan lo mismo en
 Windows y en Linux. El tercero necesita una matriz de color, y cada versión de FFmpeg elegía una distinta cuando no se
-le decía, y Windows y Linux daban cuadros distintos del mismo video. Aquí la matriz se indica siempre, MATRIZ, y la conversión la hace el FFmpeg que trae
+le decía, y Windows y Linux daban cuadros distintos del mismo video. Aquí la matriz se indica siempre, MATRIZ, y la
+conversión la hace el FFmpeg que trae
 PyAV, la misma versión en los dos sistemas. Con BT.601, los cuadros son, bit a bit, los que daba OpenCV 5.0 en Windows,
 que es con lo que se hizo la investigación y se entrenó el detector vigente.
 

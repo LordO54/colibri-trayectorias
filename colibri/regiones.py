@@ -1,7 +1,7 @@
 """Las regiones de la 3D, la flor y el fondo: la regla de un rectángulo, la misma en la orden y en el notebook.
 
-Así, un rectángulo al revés se rechaza con un mensaje que dice qué corregir, tanto en la orden como en el notebook, antes
-de llegar a la profundidad. Este módulo no importa nada pesado, para que la orden pueda usarlo antes de elegir el
+Así, un rectángulo al revés se rechaza con un mensaje que dice qué corregir, tanto en la orden como en el notebook,
+antes de llegar a la profundidad. Este módulo no importa nada pesado, para que la orden pueda usarlo antes de elegir el
 backend de matplotlib.
 """
 from numbers import Real
@@ -21,13 +21,13 @@ def comprobar_rectangulo(valor, nombre, region):
     if not numeros or len(valor) != 4:
         raise RegionNoValida(f"{donde} tiene que ser cuatro números: x0, y0, x1, y1.")
     if not all(0 <= x <= 1 for x in valor):
-        raise RegionNoValida(f"{donde} tiene valores fuera de 0 a 1: {list(valor)}. Van en fracciones del cuadro, las de "
-                             "la rejilla.")
+        raise RegionNoValida(f"{donde} tiene valores fuera de 0 a 1: {list(valor)}. Van en fracciones del cuadro, "
+                             "las de la rejilla.")
     x0, y0, x1, y1 = valor
     if not (x0 < x1 and y0 < y1):
-        raise RegionNoValida(f"{donde} está al revés o vacía: {list(valor)}. Tiene que ser x0 < x1 e y0 < y1: primero la "
-                             "esquina de arriba a la izquierda y después la de abajo a la derecha. En la rejilla, y crece "
-                             "hacia abajo.")
+        raise RegionNoValida(f"{donde} está al revés o vacía: {list(valor)}. Tiene que ser x0 < x1 e y0 < y1: "
+                             "primero la esquina de arriba a la izquierda y después la de abajo a la derecha. En la "
+                             "rejilla, y crece hacia abajo.")
     return tuple(float(x) for x in valor)
 
 

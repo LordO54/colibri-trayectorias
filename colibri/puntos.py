@@ -23,7 +23,8 @@ def uniform_time(xy, n=N):
 
 def visvalingam(xy, n=N):
     idx = list(range(len(xy)))
-    area = lambda a, b, c: 0.5 * abs((xy[b, 0] - xy[a, 0]) * (xy[c, 1] - xy[a, 1]) - (xy[c, 0] - xy[a, 0]) * (xy[b, 1] - xy[a, 1]))
+    def area(a, b, c):
+        return 0.5 * abs((xy[b, 0] - xy[a, 0]) * (xy[c, 1] - xy[a, 1]) - (xy[c, 0] - xy[a, 0]) * (xy[b, 1] - xy[a, 1]))
     A = [np.inf] + [area(idx[i - 1], idx[i], idx[i + 1]) for i in range(1, len(idx) - 1)] + [np.inf]
     while len(idx) > n:
         k = int(np.argmin(A))
@@ -137,8 +138,8 @@ def puntos_clave(t, fps, n=N):
         curves = curves_by_stretch(pts, seg_ids[idx])
         gaps = gaps_between(sel)
         e_mean, e_max = shape_error(dense, np.vstack(curves))
-        out["metodos"][m] = dict(idx=idx, moved=moved, P=pts, sel=sel, curves=curves, gaps=gaps, e_mean=e_mean, e_max=e_max,
-                                 size=float(np.hypot(*np.ptp(dense, axis=0))))
+        out["metodos"][m] = dict(idx=idx, moved=moved, P=pts, sel=sel, curves=curves, gaps=gaps, e_mean=e_mean,
+                                 e_max=e_max, size=float(np.hypot(*np.ptp(dense, axis=0))))
     return out
 
 
@@ -148,10 +149,11 @@ def tabla_puntos(r, W, H):
     hueco = [False] * len(r["idx"])
     for k, _ in r["gaps"]:
         hueco[k + 1] = True
-    return pd.DataFrame(dict(punto=range(1, len(r["idx"]) + 1), frame=sel.frame.to_numpy(), t_s=sel.t_s.round(3).to_numpy(),
-                             segment_id=sel.segment_id.to_numpy(), x_px=pts[:, 0].round(1), y_px=pts[:, 1].round(1),
-                             x_norm=(pts[:, 0] / W).round(4), y_norm=(pts[:, 1] / H).round(4), es_puente_corregido=r["moved"],
-                             hueco_antes=hueco))
+    return pd.DataFrame(dict(punto=range(1, len(r["idx"]) + 1), frame=sel.frame.to_numpy(),
+                             t_s=sel.t_s.round(3).to_numpy(), segment_id=sel.segment_id.to_numpy(),
+                             x_px=pts[:, 0].round(1), y_px=pts[:, 1].round(1),
+                             x_norm=(pts[:, 0] / W).round(4), y_norm=(pts[:, 1] / H).round(4),
+                             es_puente_corregido=r["moved"], hueco_antes=hueco))
 
 
 def lamina_fondo(sp, r, bg, W, H, titulo, salida):

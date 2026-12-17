@@ -71,7 +71,8 @@ def track_video(weights: Path, video: Path, tracker: str, cfg_path: Path, conf=C
     secs = (pd.Timestamp.now() - t0).total_seconds()
     df = pd.DataFrame(rows, columns=["frame", "t_ms", "track_id", "cx_px", "cy_px", "w_px", "h_px", "conf"])
     df.attrs.update({"fps_declared": fps, "n_frames": frame_idx, "tracker": tracker, "video": str(video),
-                     "weights": str(weights), "cfg": str(cfg_path), "fps_proceso": round(frame_idx / max(secs, 1e-6), 1),
+                     "weights": str(weights), "cfg": str(cfg_path),
+                     "fps_proceso": round(frame_idx / max(secs, 1e-6), 1),
                      "tiempos_2d": tiempos_2d(carga_s, inicio, fin, fines)})
     return df
 
@@ -81,7 +82,8 @@ def iou_matrix(a: np.ndarray, b: np.ndarray) -> np.ndarray:
         return np.zeros((len(a), len(b)))
     tl = np.maximum(a[:, None, :2], b[None, :, :2]); br = np.minimum(a[:, None, 2:], b[None, :, 2:])
     inter = np.prod(np.clip(br - tl, 0, None), axis=2)
-    area = lambda x: (x[:, 2] - x[:, 0]) * (x[:, 3] - x[:, 1])
+    def area(x):
+        return (x[:, 2] - x[:, 0]) * (x[:, 3] - x[:, 1])
     return inter / (area(a)[:, None] + area(b)[None, :] - inter)
 
 
@@ -115,7 +117,8 @@ def scene_cuts(path: Path, cache_dir: Path) -> list:
 
 
 def accepted_rows(tr):
-    """Aceptación de fragmentos del notebook: el mayor primero; fuera los que se solapan en el tiempo con uno aceptado."""
+    """Aceptación de fragmentos del notebook: el mayor primero; fuera los que se solapan en el tiempo con uno
+    aceptado."""
     span = tr.groupby("track_id").frame.agg(["min", "max", "size"]).sort_values("size", ascending=False)
     acc = []
     for tid, s in span.iterrows():
@@ -198,7 +201,8 @@ def bridges(traj, W, H):
                 j += 1
             a, b = max(i - 1, 0), min(j, len(t) - 1)
             L = float(np.hypot(t.cx_px[b] - t.cx_px[a], t.cy_px[b] - t.cy_px[a]))
-            out.append(dict(segment_id=int(t.segment_id[i]), frame_ini=int(t.frame[i]), frame_fin=int(t.frame[j - 1]), long_px=L))
+            out.append(dict(segment_id=int(t.segment_id[i]), frame_ini=int(t.frame[i]), frame_fin=int(t.frame[j - 1]),
+                            long_px=L))
             i = j
         else:
             i += 1

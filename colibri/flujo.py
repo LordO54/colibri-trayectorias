@@ -19,14 +19,12 @@ import numpy as np
 import pandas as pd
 
 from .cache import huella_archivo  # noqa: F401  (vive en cache.py; se usa también como flujo.huella_archivo)
-from .config import CARPETAS, CFG, DETECTOR, RAIZ
+from .config import CARPETAS, CFG, DETECTOR, RAIZ, modelo_de_profundidad
 from .regiones import comprobar_regiones
 from .registro import publicados
 from .video import NoSeAbre, abrir
 
 EXT_VIDEO = {".mp4", ".mov", ".avi", ".mkv", ".webm", ".m4v"}
-VDA_URL = "https://github.com/DepthAnything/Video-Depth-Anything"
-VDA_CKPT_URL = "https://huggingface.co/depth-anything/Video-Depth-Anything-Small/resolve/{revision}/video_depth_anything_vits.pth"
 INTENTOS_DESCARGA = 3          # hasta tres intentos en total si falla la red
 ESPERAS_DESCARGA = (5, 15)     # segundos antes del segundo y del tercer intento
 SIN_RESPUESTA_S = 60           # sin respuesta durante este tiempo, el intento falla, en lugar de esperar para siempre
@@ -49,7 +47,8 @@ def descargar_urls(urls, carpeta=None):
     carpeta = Path(carpeta or CARPETAS["videos"]); carpeta.mkdir(parents=True, exist_ok=True)
     rutas = []
     for u in urls or []:
-        r = subprocess.run([sys.executable, "-m", "yt_dlp", "--no-playlist", "--restrict-filenames", "-f", "bv*[ext=mp4]/b[ext=mp4]/b",
+        r = subprocess.run([sys.executable, "-m", "yt_dlp", "--no-playlist", "--restrict-filenames",
+                            "-f", "bv*[ext=mp4]/b[ext=mp4]/b",
                             "-o", str(carpeta / "%(title).60s_%(id)s.%(ext)s"), "--print", "after_move:filepath", u],
                            check=True, capture_output=True, text=True)
         rutas += [Path(linea.strip()) for linea in r.stdout.splitlines() if linea.strip()]
@@ -65,7 +64,8 @@ def _videos_de(fuente):
         return [fuente]
     rutas = sorted(p for p in fuente.iterdir() if p.suffix.lower() in EXT_VIDEO)
     if not rutas:
-        raise FileNotFoundError(f"No hay videos en {fuente}. Copia ahí tus archivos ({', '.join(sorted(EXT_VIDEO))}) o usa URLS.")
+        raise FileNotFoundError(f"No hay videos en {fuente}. Copia ahí tus archivos "
+                                f"({', '.join(sorted(EXT_VIDEO))}) o usa URLS.")
     return rutas
 
 
@@ -113,9 +113,10 @@ def abrir_videos(rutas) -> Videos:
             continue
         nombre = _nombre(p.stem)
         if nombre in out:                   # con el sufijo, también 48 caracteres como mucho
-            nombre = f"{_nombre(p.stem, 41)}_{hashlib.sha1(p.name.encode()).hexdigest()[:6]}"
+            nombre = f"{_nombre(p.stem, 41)}_{hashlib.sha1(p.name.encode(), usedforsecurity=False).hexdigest()[:6]}"
         if nombre in out:                   # el mismo archivo en otra carpeta (varias entradas): por su ruta
-            nombre = f"{_nombre(p.stem, 41)}_{hashlib.sha1(str(Path(p).resolve()).encode()).hexdigest()[:6]}"
+            nombre = f"{_nombre(p.stem, 41)}_{hashlib.sha1(str(Path(p).resolve()).encode(),
+                                                           usedforsecurity=False).hexdigest()[:6]}"
         out[nombre] = datos
     return out
 
@@ -149,8 +150,8 @@ COLORES_REGION = {"flor": "#2ca02c", "fondo": "#1f77b4"}      # verde y azul, en
 
 
 def ver_regiones(regiones, videos, carpeta=None):
-    """La flor y el fondo de cada video, dibujados sobre su cuadro con rejilla, para comprobarlos antes de la profundidad.
-    Antes, comprueba que están bien escritos (colibri.regiones), y avisa del nombre
+    """La flor y el fondo de cada video, dibujados sobre su cuadro con rejilla, para comprobarlos antes de la
+    profundidad. Antes, comprueba que están bien escritos (colibri.regiones), y avisa del nombre
     que no es de ningún video."""
     regiones = comprobar_regiones(regiones or {})
     if not regiones:
@@ -172,8 +173,10 @@ def cuadro_con_rejilla(nombre, v, carpeta=None, salida=None, divisiones=10, regi
     i = int(pd.read_csv(f).frame.median()) if f and f.exists() else v["frames"] // 2
     with abrir(v["path"]) as video:
         fr = video.cuadro(i)
-    fig, ax = plt.subplots(figsize=(10, 10 * v["alto"] / v["ancho"])); ax.imshow(cv2.cvtColor(fr, cv2.COLOR_BGR2RGB), extent=(0, 1, 1, 0), aspect="auto")
-    ax.set_xticks(np.linspace(0, 1, divisiones + 1)); ax.set_yticks(np.linspace(0, 1, divisiones + 1)); ax.grid(color="white", alpha=0.6, lw=0.8)
+    fig, ax = plt.subplots(figsize=(10, 10 * v["alto"] / v["ancho"]))
+    ax.imshow(cv2.cvtColor(fr, cv2.COLOR_BGR2RGB), extent=(0, 1, 1, 0), aspect="auto")
+    ax.set_xticks(np.linspace(0, 1, divisiones + 1)); ax.set_yticks(np.linspace(0, 1, divisiones + 1))
+    ax.grid(color="white", alpha=0.6, lw=0.8)
     ax.set_title(nombre if not regiones else f"{nombre}: la flor, en verde, y el fondo, en azul", fontsize=10)
     for k, (x0, y0, x1, y1) in (regiones or {}).items():
         ax.add_patch(plt.Rectangle((x0, y0), x1 - x0, y1 - y0, fill=False, lw=2.5, ec=COLORES_REGION[k]))
@@ -265,7 +268,7 @@ def descargar_verificado(url, destino, huella):
         parcial.unlink(missing_ok=True)
 
 
-def _clonar(url, destino):
+def _clonar(url, destino, que="el código del modelo de profundidad"):
     """`git clone`, hasta INTENTOS_DESCARGA veces. git no dice si un fallo es de la red, así que se reintenta
     cualquiera; un intento fallido no deja la carpeta a medias."""
     for intento in range(INTENTOS_DESCARGA):
@@ -274,7 +277,7 @@ def _clonar(url, destino):
             return
         shutil.rmtree(destino, ignore_errors=True)
         if intento == INTENTOS_DESCARGA - 1:
-            raise _sin_red("el código de Video Depth Anything", url, r.stderr.strip() or f"git salió con {r.returncode}")
+            raise _sin_red(que, url, r.stderr.strip() or f"git salió con {r.returncode}")
         time.sleep(ESPERAS_DESCARGA[intento])
 
 
@@ -297,27 +300,41 @@ def commit_de(repo):
     return None
 
 
-def preparar_modelo_profundidad(prof=None):
-    """Prepara Video Depth Anything Small en la versión fijada: el código en su commit y el checkpoint en su
-    revisión, con su huella. `prof` es la sección `profundidad` de la configuración de la ejecución; sin ella, la de
-    config.yaml. Lo que falte se descarga la primera vez."""
-    prof = prof or CFG["profundidad"]; repo, ckpt = RAIZ / prof["repo"], RAIZ / prof["checkpoint"]
-    if not repo.exists():
-        print("Descargando el código de Video Depth Anything...", flush=True)
-        _clonar(VDA_URL, repo)
-        subprocess.run(["git", "checkout", "-q", prof["commit"]], cwd=repo, check=True)
-    commit = commit_de(repo)
-    if commit != prof["commit"]:
-        raise RuntimeError(f"El código de Video Depth Anything en {repo} no está en el commit fijado en config.yaml "
-                           f"({prof['commit']}), sino en {commit or 'ninguno: no es un clon de git'}. Borra esa carpeta "
-                           "y vuelve a ejecutar la celda para descargarlo de nuevo.")
-    if ckpt.exists():
-        real = huella_archivo(ckpt)
-        if real != prof["huella_checkpoint"]:
-            raise ValueError(f"El modelo de profundidad {ckpt} no es el fijado en config.yaml: su huella es {real} y "
-                             f"debería ser {prof['huella_checkpoint']}. Bórralo y vuelve a ejecutar la celda para "
-                             "descargarlo de nuevo.")
-    else:
-        print("Descargando el modelo de profundidad (unos 110 MB)...", flush=True)
-        descargar_verificado(VDA_CKPT_URL.format(revision=prof["revision_checkpoint"]), ckpt, prof["huella_checkpoint"])
-    return repo, ckpt
+def preparar_modelo_profundidad(prof=None, modelo=None, con_pesos=True):
+    """Prepara un modelo de profundidad en la versión fijada en la configuración: su código, si lo trae, en su commit, y
+    cada archivo de sus pesos con su huella. Lo que falte se descarga la primera vez que se elige; lo que ya está se
+    comprueba, y no se usa si no es lo fijado. `prof` es la sección `profundidad` de la configuración de la ejecución
+    (sin ella, la de config.yaml) y `modelo`, su nombre (sin él, el de por defecto). Con con_pesos=False, solo el
+    código: así lo prepara la imagen para el modelo cuyos pesos se bajan al elegirlo.
+    Devuelve {"nombre", "codigo": carpeta del código o None, "pesos": rutas de los archivos de los pesos}."""
+    prof = prof or CFG["profundidad"]
+    nombre, m = modelo_de_profundidad(prof, modelo)
+    repo = None
+    if m.get("codigo"):
+        c = m["codigo"]
+        repo = RAIZ / c["carpeta"]
+        if not repo.exists():
+            print(f"Descargando el código de {m['nombre']}...", flush=True)
+            _clonar(c["url"], repo, f"el código de {m['nombre']}")
+            subprocess.run(["git", "checkout", "-q", c["commit"]], cwd=repo, check=True)
+        commit = commit_de(repo)
+        if commit != c["commit"]:
+            raise RuntimeError(f"El código de {m['nombre']} en {repo} no está en el commit fijado en config.yaml "
+                               f"({c['commit']}), sino en {commit or 'ninguno: no es un clon de git'}. Borra esa "
+                               "carpeta y vuelve a ejecutar la celda para descargarlo de nuevo.")
+    pesos = []
+    for w in m["pesos"]:
+        destino = (RAIZ / w["ruta"]).resolve()      # en la imagen, puede ser un enlace a la carpeta montada
+        pesos.append(destino)
+        if not con_pesos:
+            continue
+        if destino.exists():
+            real = huella_archivo(destino)
+            if real != w["huella"]:
+                raise ValueError(f"El archivo {destino} de {m['nombre']} no es el fijado en config.yaml: su huella es "
+                                 f"{real} y debería ser {w['huella']}. Bórralo y vuelve a ejecutar la celda para "
+                                 "descargarlo de nuevo.")
+        else:
+            print(f"Descargando {m['nombre']} ({destino.name})...", flush=True)
+            descargar_verificado(w["url"], destino, w["huella"])
+    return {"nombre": nombre, "codigo": repo, "pesos": pesos}

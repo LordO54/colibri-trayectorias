@@ -1,5 +1,6 @@
 """Caché de cálculo: detecciones, cortes de escena y mapas de profundidad, guardados por la huella de lo que entra en
-cada cálculo, así que no se repite mientras el video, el detector y la configuración sean los mismos. Vive fuera de las ejecuciones y se puede borrar entera: se recalcula.
+cada cálculo, así que no se repite mientras el video, el detector y la configuración sean los mismos. Vive fuera de
+las ejecuciones y se puede borrar entera: se recalcula.
 
 Cada entrada es una carpeta <raíz>/<tipo>/<clave>/ con sus archivos de datos y un clave.json que dice de qué salen. Se
 escribe en una carpeta temporal que se renombra al terminar, así que una entrada está entera o no está."""
@@ -11,7 +12,7 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
-CONTRATO, VERSION = "IC-2", "1.4"        # el formato de las ejecuciones y de la caché, y su versión
+CONTRATO, VERSION = "IC-2", "1.5"        # el formato de las ejecuciones y de la caché, y su versión
 MAYOR = VERSION.split(".")[0]
 TIPOS = ("detecciones", "cortes", "profundidad")
 
@@ -69,7 +70,8 @@ class Cache:
 
     def guardar(self, tipo, entrada, escribir) -> Path:
         """Calcula una entrada con escribir(carpeta_temporal), que deja ahí sus archivos, y la publica entera. Si
-        escribir falla o se interrumpe, no queda ni la entrada ni la carpeta temporal. Devuelve la carpeta de la entrada."""
+        escribir falla o se interrumpe, no queda ni la entrada ni la carpeta temporal. Devuelve la carpeta de la
+        entrada."""
         final = self.carpeta(tipo, entrada)
         temporal = final.parent / f"_tmp_{final.name}_{uuid.uuid4().hex[:8]}"
         temporal.mkdir(parents=True)

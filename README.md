@@ -2,7 +2,8 @@
 
 Saca la trayectoria de vuelo de un colibrí a partir de un video. Le das tus videos y te devuelve, para cada uno, dónde
 estuvo el ave en cada cuadro, unos pocos puntos clave que resumen el recorrido y una figura de ese recorrido. Si
-quieres, también estima si el ave estaba más cerca de la flor o del fondo, para dibujar el recorrido en 3D.
+quieres, también estima si el ave estaba más cerca de la flor o del fondo, para dibujar el recorrido en 3D. Esa
+profundidad es experimental: no está demostrado que acierte si el ave está delante o detrás de la flor.
 
 ## Lo que necesitas
 
@@ -13,8 +14,9 @@ memoria RAM libres mientras procesas.
 
 - la trayectoria funciona sin GPU, pero mucho más despacio. Con una GPU de 12 GB va unas tres veces más rápido que el
   video, y con una de 6 GB, más o menos a su velocidad;
-- la profundidad necesita una GPU NVIDIA de 6 GB o más, de la generación Turing o posterior: una GTX 16, una RTX 20 o
-  más nueva. Su controlador tiene que admitir CUDA 13.2: `nvidia-smi` dice hasta qué CUDA llega el tuyo.
+- la profundidad necesita una GPU NVIDIA de 12 GB, de la generación Turing o posterior: una GTX 16, una RTX 20 o más
+  nueva. Su controlador tiene que admitir CUDA 13.2: `nvidia-smi` dice hasta qué CUDA llega el tuyo. El modelo de
+  profundidad por defecto usa menos de 1 GB, así que con una GPU más pequeña puede funcionar, pero no se ha probado.
 
 **Videos como estos:**
 
@@ -52,7 +54,7 @@ uv run python -m ipykernel install --user --name colibri --display-name "Python 
 tarda unos minutos, porque PyTorch pesa unos 2,5 GB. La última línea registra el entorno como el kernel
 **Python (colibri)** de los notebooks.
 
-Para comprobar la instalación, ejecuta `uv run colibri --version`. Tiene que mostrar `colibri 0.1.1`.
+Para comprobar la instalación, ejecuta `uv run colibri --version`. Tiene que mostrar `colibri 0.2.0`.
 
 ## Saca la trayectoria de tus videos
 
@@ -88,6 +90,22 @@ Si calculaste la profundidad, mira también `forma_supera_ruido`, en `control_3d
 señal; con `False`, no la interpretes. Y lee los avisos de la ejecución, que salen en el informe: por ejemplo, si la
 profundidad se calculó a una resolución menor porque no cabía en la memoria de la GPU.
 
+## La profundidad: tres modelos, los tres experimentales
+
+La profundidad la estima un modelo, y ninguno de los tres que ofrece la herramienta ha demostrado que acierte si el ave
+está delante o detrás de la flor: en la prueba que se hizo, a ciegas, con un video de una persona que marcó cada
+cuadro, ninguno llegó a lo que se pedía. Por eso el informe, la procedencia y cada figura 3D dicen que es experimental.
+Tómala como una exploración, no como una medida.
+
+| Modelo | Cómo elegirlo | La primera vez descarga | Memoria de la GPU |
+|---|---|---|---|
+| YOLO26n-Depth, el de por defecto. Calcula solo los cuadros que se leen: es el más rápido | `MODELO_PROFUNDIDAD = None` en el notebook, o nada en la orden | 13 MB | Menos de 1 GB |
+| Video Depth Anything Small. Procesa el video completo dos veces | `"vda-small"`, o `--profundidad vda-small` | 110 MB | Unos 3 GB para 20 s |
+| Depth Anything 3 MONO-LARGE. Calcula solo los cuadros que se leen | `"da3-mono-large"`, o `--profundidad da3-mono-large` | 1,3 GB | Unos 2 GB |
+
+Una ejecución usa un solo modelo: para probar otro, procesa otra vez; la trayectoria sale de la caché. Compara solo
+resultados del mismo modelo.
+
 ## Usa la orden `colibri`, sin el notebook
 
 Lo mismo se hace con la orden `colibri`, en dos pasadas:
@@ -119,7 +137,9 @@ dice dónde quedó la ejecución.
 
 ## Usa la imagen de contenedor, sin instalar Python
 
-La imagen trae la herramienta, el detector y el modelo de profundidad. Necesitas Docker y, para la profundidad, una GPU
+La imagen trae la herramienta, el detector y dos de los modelos de profundidad, YOLO26n-Depth y Video Depth Anything
+Small. Depth Anything 3 lo descarga la primera vez que lo eliges, en la carpeta que montas, dentro de `modelos/`, para no
+descargarlo cada vez. Necesitas Docker y, para la profundidad, una GPU
 NVIDIA con su controlador. En Windows, Docker Desktop con WSL 2 ya sabe usarla. En Linux, instala también el
 [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html).
 
@@ -152,6 +172,8 @@ escribe su nombre en `DETECTOR_A_USAR`, en la sección 1 del notebook, o dáselo
 [`modelos/README.md`](modelos/README.md).
 
 ## Actualiza
+
+Qué cambia en cada versión, y qué hacer con sus problemas conocidos, está en [VERSIONES.md](VERSIONES.md).
 
 Las versiones nuevas se reciben con `git pull`, y después `uv sync`, por si cambiaron las dependencias. Si cambiaste el
 notebook (por ejemplo, tus `REGIONES`), `git pull` puede negarse a actualizarlo: guarda antes tu notebook con otro
@@ -208,8 +230,9 @@ nada y dice qué corregir.
 | Un ave más pequeña que el 13 % del lado mayor del cuadro no siempre se detecta | Acerca la cámara, o recorta el video alrededor de la flor antes de procesarlo |
 | Con dos aves en el cuadro, o con la cámara en movimiento, la trayectoria puede mezclar dos recorridos, y la herramienta todavía no lo avisa | Revisa `trayectoria.png`: un salto brusco es la señal. Usa videos de un ave, con la cámara fija |
 | Un ave de espaldas, o muy borrosa, se pierde más a menudo, y deja más puentes | Mira los puentes de cada video en `resumen.csv` y en la figura: un tramo largo en discontinua no se vio |
+| La profundidad es experimental: no está demostrado que acierte si el ave está delante o detrás de la flor | Tómala como una exploración. Comprueba cada punto a ojo en `revision_3d.jpg` |
 | La profundidad es relativa a la flor y al fondo, no está en metros, y la calcula un modelo general, no uno hecho para colibríes | Úsala para comparar, no para medir, y solo cuando `forma_supera_ruido` sea `True` |
-| La profundidad de un video depende de la resolución con que se calculó | Compara solo resultados calculados a la misma resolución: si cambió, lo dice un aviso |
+| La profundidad de un video depende del modelo y de la resolución con que se calculó | Compara solo resultados del mismo modelo y la misma resolución: si la resolución cambió, lo dice un aviso |
 | Un video HDR de 10 bits se procesa, pero sin la garantía de dar los mismos cuadros en Windows y en Linux | Para resultados que se repitan en cualquier equipo, usa video de 8 bits, el normal de cámaras y teléfonos |
 
 ## Lo que viene
@@ -229,6 +252,7 @@ En las próximas versiones, sin fecha todavía:
 
 ```text
 config.yaml      parámetros
+VERSIONES.md     qué cambia en cada versión
 pyproject.toml   dependencias; uv.lock fija sus versiones exactas
 notebooks/       el notebook de uso
 colibri/         el código, con la orden colibri; no hace falta leerlo para usar la herramienta
@@ -248,7 +272,7 @@ qué esperabas y qué pasó, y, si puedes, adjunta el `informe.html` de la ejecu
 Si la usas en un trabajo, cítala así (o con el botón «Cite this repository» de GitHub, que lee
 [`CITATION.cff`](CITATION.cff)):
 
-> Uniendo Horizontes Verdes (2026). *colibri-trayectorias* (versión 0.1.1). <https://github.com/LordO54/colibri-trayectorias>
+> Uniendo Horizontes Verdes (2026). *colibri-trayectorias* (versión 0.2.0). <https://github.com/LordO54/colibri-trayectorias>
 
 ## Licencia y derechos de autor
 
@@ -256,4 +280,5 @@ Copyright (C) 2026 [Uniendo Horizontes Verdes](https://sites.google.com/view/uni
 
 Este repositorio se distribuye con la licencia [AGPL-3.0](LICENSE), la de Ultralytics YOLO. El detector deriva de
 Ultralytics YOLO (AGPL-3.0) y se entrenó en parte con datos CC BY 4.0; sus atribuciones están en
-[`modelos/README.md`](modelos/README.md). La profundidad usa Video Depth Anything Small (Apache-2.0).
+[`modelos/README.md`](modelos/README.md). La profundidad usa, a tu elección, YOLO26n-Depth (AGPL-3.0), Video Depth
+Anything Small (Apache-2.0) o Depth Anything 3 MONO-LARGE (Apache-2.0).

@@ -1,5 +1,5 @@
-# La imagen de contenedor de colibri-trayectorias: la herramienta, su entorno fijado, el detector vigente y el modelo de
-# profundidad, listos para usar sin instalar Python. Se construye con imagen/construir.py, que le pasa la versión, el
+# La imagen de contenedor de colibri-trayectorias: la herramienta, su entorno fijado, el detector vigente y los modelos
+# de profundidad, listos para usar sin instalar Python. Se construye con imagen/construir.py, que le pasa la versión, el
 # commit y la huella del detector, y después hace una prueba de humo. Se usa montando una carpeta del equipo en /datos,
 # y con la zona horaria en TZ, para que cada ejecución se llame con la hora local (sin TZ, la hora es UTC). Los datos de
 # zonas (tzdata) vienen en la base:
@@ -15,7 +15,7 @@
 # La imagen hereda la capa del entorno, en lugar de copiarla de otra etapa: así está una sola vez en el disco y en la
 # caché. uv no queda en ninguna capa: se monta solo mientras instala.
 #
-# Las etapas:  uv · base · entorno → construccion (prepara el modelo de profundidad; no se entrega)
+# Las etapas:  uv · base · entorno → construccion (prepara los modelos de profundidad; no se entrega)
 #                              entorno → imagen (la que se usa; --target imagen)
 
 ARG BASE=python:3.14.10-slim-trixie@sha256:9aaa474097d094040649f2162a627c0049b408f52138d980916788d80f04802f
@@ -42,17 +42,21 @@ RUN --mount=from=uv,source=/uv,target=/bin/uv \
     UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=0 UV_NO_DEV=1 \
     uv sync --frozen --no-install-workspace
 
-# --- Etapa «construccion»: prepara Video Depth Anything; no se entrega -----------------------------------------------
-# Con la misma función que usa el clon: el código del modelo en su versión fijada y su checkpoint comprobado por su
-# huella, con reintentos si falla la red. Sin sus videos de ejemplo, que son de terceros. Necesita git y el código de la
-# herramienta, que se importa desde /app sin instalarla
+# --- Etapa «construccion»: prepara los modelos de profundidad; no se entrega -----------------------------------------
+# Con la misma función que usa el clon: el código de cada modelo en su versión fijada y sus pesos comprobados por su
+# huella, con reintentos si falla la red. YOLO26n-Depth, el de por defecto, y Video Depth Anything, enteros; de Depth
+# Anything 3, solo el código: sus pesos (1,3 GB) se bajan la primera vez que se elige, a la carpeta montada. Sin sus
+# imágenes y videos de ejemplo, que son de terceros. Necesita git y el código de la herramienta, que se importa desde
+# /app sin instalarla
 FROM entorno AS construccion
 RUN apt-get update \
  && apt-get install -y --no-install-recommends git ca-certificates \
  && rm -rf /var/lib/apt/lists/*
 COPY . /app
-RUN /app/.venv/bin/python -c "from colibri.flujo import preparar_modelo_profundidad; preparar_modelo_profundidad()" \
- && rm -rf /app/modelos/Video-Depth-Anything/assets
+RUN /app/.venv/bin/python -c "from colibri.flujo import preparar_modelo_profundidad as p; \
+p(modelo='yolo26n-depth'); p(modelo='vda-small'); p(modelo='da3-mono-large', con_pesos=False)" \
+ && rm -rf /app/modelos/Video-Depth-Anything/assets /app/modelos/Depth-Anything-3/assets \
+           /app/modelos/Depth-Anything-3/notebooks /app/modelos/Depth-Anything-3/docs
 
 # --- Etapa «imagen»: la que se entrega. Hereda el entorno; encima, lo que cambia ------------------------------------
 FROM entorno AS imagen
@@ -71,7 +75,11 @@ RUN --mount=from=uv,source=/uv,target=/bin/uv \
     --mount=type=cache,target=/root/.cache/uv \
     UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=0 UV_NO_DEV=1 \
     uv sync --locked
+COPY --from=construccion /app/modelos/YOLO26-Depth /app/modelos/YOLO26-Depth
 COPY --from=construccion /app/modelos/Video-Depth-Anything /app/modelos/Video-Depth-Anything
+COPY --from=construccion /app/modelos/Depth-Anything-3 /app/modelos/Depth-Anything-3
+# Los pesos de Depth Anything 3 van en la carpeta montada: así se bajan una vez, y no en cada docker run
+RUN ln -s /datos/modelos/DA3MONO-LARGE /app/modelos/Depth-Anything-3/DA3MONO-LARGE
 # La procedencia, al final: sus valores cambian en cada construcción (la fecha, el commit), y un ARG que cambia obliga a
 # repetir cada RUN que viene después de declararlo. La imagen no lleva .git: cada ejecución lee el commit y la versión
 # de /app/imagen.json

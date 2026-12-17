@@ -43,6 +43,9 @@ datos/
 *.pth
 !modelos/*/best.pt
 modelos/Video-Depth-Anything/
+# Los otros modelos de profundidad, que se bajan la primera vez que se eligen
+modelos/YOLO26-Depth/
+modelos/Depth-Anything-3/
 
 
 # Figuras con cuadros de video: no se redistribuyen

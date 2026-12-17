@@ -12,8 +12,8 @@
 !LICENSE
 !README.md
 
-# Los detectores publicados y su ficha, con sus atribuciones. Video Depth Anything no se copia del clon: la imagen lo
-# descarga en su versión fijada
+# Los detectores publicados y su ficha, con sus atribuciones. Los modelos de profundidad no se copian del clon: la
+# imagen los descarga en su versión fijada
 !modelos/README.md
 !modelos/catalogo.json
 !modelos/*/best.pt

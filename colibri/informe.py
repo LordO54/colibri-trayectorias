@@ -1,10 +1,10 @@
 """El informe de una ejecución: un solo HTML con sus tablas, sus figuras y la explicación de cada salida. Es para
 mirar, como las figuras: no es parte del formato de las ejecuciones, y nadie lo lee con un programa.
 
-Lo escribe `Ejecucion.cerrar`, así que lo dan el notebook, la orden y la imagen. Lee solo lo que ya está en la carpeta de
-la ejecución. No carga nada de fuera del archivo: las figuras van dentro, en JPG, para que se abra en un navegador sin
-servidor ni conexión, como la escena 3D, y se pueda enviar solo. El enlace a la escena 3D es la excepción:
-es otro archivo de la carpeta.
+Lo escribe `Ejecucion.cerrar`, así que lo dan el notebook, la orden y la imagen. Lee solo lo que ya está en la carpeta
+de la ejecución. No carga nada de fuera del archivo: las figuras van dentro, en JPG, para que se abra en un navegador
+sin servidor ni conexión, como la escena 3D, y se pueda enviar solo. El enlace a la escena 3D es la excepción: es otro
+archivo de la carpeta.
 """
 import base64
 import html
@@ -24,9 +24,10 @@ RESUMEN = {
     "detector": "El detector que lo procesó.",
     "duracion_s": "Cuánto dura el video, en segundos.",
     "segmentos": "Tramos separados de la trayectoria. Muchos indican salidas de cuadro o detecciones perdidas.",
-    "tiempo_con_ave_s": "Segundos del video con una posición del ave en la trayectoria, vista o rellenada en un puente.",
-    "pct_con_ave": "Porcentaje de cuadros con una posición del ave, vista o rellenada en un puente. Si es 0 o muy bajo, "
-                   "el detector no encuentra el ave en ese video.",
+    "tiempo_con_ave_s": "Segundos del video con una posición del ave en la trayectoria, vista o rellenada en un "
+                        "puente.",
+    "pct_con_ave": "Porcentaje de cuadros con una posición del ave, vista o rellenada en un puente. Si es 0 o muy "
+                   "bajo, el detector no encuentra el ave en ese video.",
     "confianza_mediana": "Cuánto confía el detector, de 0 a 1, en los cuadros en que vio el ave (la mediana).",
     "listo": "True si el video tiene trayectoria y puntos clave.",
     "puentes": "Tramos cortos en los que el detector no vio el ave: la herramienta los rellena con una línea recta "
@@ -50,8 +51,8 @@ PUNTOS = {
     "hueco_antes": "True si la curva se corta justo antes de este punto, porque el punto anterior está en otro tramo.",
 }
 CONTROL_3D = {
-    "forma_supera_ruido": "True si la diferencia de profundidad entre los puntos es mayor que la variación entre cuadros "
-                          "vecinos: la forma en z tiene alguna señal. Con False, no la interpretes.",
+    "forma_supera_ruido": "True si la diferencia de profundidad entre los puntos es mayor que la variación entre "
+                          "cuadros vecinos: la forma en z tiene alguna señal. Con False, no la interpretes.",
 }
 ARCHIVOS = {
     "informe.html": "Este informe.",
@@ -90,11 +91,12 @@ def escribir_informe(carpeta):
     p = json.loads((carpeta / "procedencia.json").read_text(encoding="utf-8"))
     resumen = _leer_csv(carpeta / "resumen.csv")
     control = _leer_csv(carpeta / "control_3d.csv")
+    experimental = _experimental(p.get("profundidad"))
     partes = [_cabecera(p), _como_leer(), "<h2>Resumen</h2>",
               _tabla(resumen) if resumen is not None else "<p>No hay resumen.</p>",
               _explicaciones(RESUMEN, resumen)]
     for v in p["videos"]:
-        partes.append(_video(carpeta, v, control))
+        partes.append(_video(carpeta, v, control, experimental))
     partes.append(_archivos(carpeta))
     cuerpo = "\n".join(partes)
     texto = (f'<!DOCTYPE html>\n<html lang="es">\n<head>\n<meta charset="utf-8">\n'
@@ -107,12 +109,15 @@ def escribir_informe(carpeta):
 
 def _cabecera(p):
     s, d = p["sistema"], p["detector"]
-    commit = (s.get("commit") or "desconocido")[:12] + (" con cambios sin commit" if s.get("cambios_sin_commit") else "")
+    commit = ((s.get("commit") or "desconocido")[:12]
+              + (" con cambios sin commit" if s.get("cambios_sin_commit") else ""))
     filas = [("Inicio", p["inicio"]), ("Fin", p.get("fin") or "—"), ("Estado", p["estado"]),
              ("Forma de uso", p["forma_de_uso"]), ("Detector", f'{d["nombre"]} ({d["huella"][:19]}…), registro '
                                                                 f'{d["registro"]}'),
              ("Versión de la herramienta", f'{s.get("version", "—")}, commit {commit}'),
              ("Configuración", p["configuracion"]["huella"][:19] + "…")]
+    if p.get("profundidad"):
+        filas.append(("Profundidad", f'{p["profundidad"].get("nombre") or p["profundidad"]["modelo"]}, experimental'))
     partes = [f'<h1>Ejecución {_e(p["ejecucion"])}</h1>',
               "<table>" + "".join(f"<tr><th>{_e(k)}</th><td>{_e(v)}</td></tr>" for k, v in filas) + "</table>"]
     for a in p.get("avisos", []):
@@ -135,10 +140,20 @@ siempre cuadros en los que se vio el ave.</p>
 la 3D, su profundidad es relativa a la flor y al fondo que marcaste, y no es una distancia en metros.</p>"""
 
 
-def _video(carpeta, v, control):
+def _experimental(profundidad):
+    """El aviso de que la profundidad es experimental, para la 3D de cada video; vacío si la ejecución no tiene."""
+    if not profundidad:
+        return ""
+    nombre = _e(profundidad.get("nombre") or profundidad["modelo"])
+    return (f'<p class="aviso"><b>Profundidad experimental.</b> La calculó {nombre}, y no está demostrado si el ave '
+            "está delante o detrás de la flor. Tómala como una exploración, no como una medida.</p>")
+
+
+def _video(carpeta, v, control, experimental=""):
     d, nombre = carpeta / v["nombre"], v["nombre"]
-    partes = [f'<h2>{_e(nombre)}</h2>', f'<p>Archivo original: <code>{_e(v["archivo"])}</code> · {v["ancho"]} × '
-                                        f'{v["alto"]} px · {v["cuadros"]} cuadros · estado: <b>{_e(v["estado"])}</b></p>']
+    partes = [f'<h2>{_e(nombre)}</h2>',
+              f'<p>Archivo original: <code>{_e(v["archivo"])}</code> · {v["ancho"]} × {v["alto"]} px · '
+              f'{v["cuadros"]} cuadros · estado: <b>{_e(v["estado"])}</b></p>']
     if v.get("mensaje"):
         partes.append(f'<p class="{"aviso" if v["estado"] == "procesado" else "fallo"}">{_e(v["mensaje"])}</p>')
     partes += [_figura(d / "trayectoria.png", "El recorrido del ave, dibujado sobre el video. En discontinua, los "
@@ -148,8 +163,8 @@ def _video(carpeta, v, control):
     if puntos is not None:
         partes += ["<h3>Los puntos clave</h3>", _tabla(puntos), _explicaciones(PUNTOS, puntos)]
     if v.get("regiones"):
-        partes += ["<h3>La 3D</h3>", _figura(d / "regiones.jpg", "Las regiones que se usaron: la flor, en verde, y el "
-                                                                  "fondo, en azul."),
+        partes += ["<h3>La 3D</h3>", experimental,
+                   _figura(d / "regiones.jpg", "Las regiones que se usaron: la flor, en verde, y el fondo, en azul."),
                    _figura(d / "revision_3d.jpg", "Cada punto clave, recortado, con su valor de profundidad. "
                                                   "Compruébalo a ojo: ¿el ave está delante o detrás de la flor?")]
         if (d / "trayectoria_3d.html").exists():

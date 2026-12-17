@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "colibri"
-version = "0.1.1"
+version = "0.2.0"
 description = "Trayectorias de colibríes en video: detección, seguimiento, puntos clave y profundidad relativa"
 requires-python = "==3.14.*"       # una sola versión de Python, la de .python-version, en Windows y en Linux
 license = "AGPL-3.0-only"          # la licencia de Ultralytics, como en su repositorio
@@ -26,6 +26,10 @@ dependencies = [
     "einops",                   # Video Depth Anything
     "easydict",                 # Video Depth Anything
     "tqdm",                     # Video Depth Anything
+    "addict",                   # MIT: Depth Anything 3, su red y su posprocesado
+    "imageio",                  # BSD-2-Clause: Depth Anything 3, su preprocesado
+    "omegaconf",                # BSD-3-Clause: Depth Anything 3, su configuración
+    "safetensors",              # Apache-2.0: Depth Anything 3, sus pesos
     "yt-dlp",                   # descargar videos desde un enlace
     "ipykernel",                # el kernel del notebook
     "jupyterlab",               # para abrir el notebook
